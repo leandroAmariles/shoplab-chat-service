@@ -1,18 +1,22 @@
 package com.shoplab.chat.infrastructure.out.metrics;
 
 import com.shoplab.chat.application.port.out.ChatMetricsPort;
+import com.shoplab.chat.domain.model.IntentClassification;
 import com.shoplab.chat.domain.model.constants.ChatConstants;
 import com.shoplab.chat.domain.model.enums.ChatOutcome;
 import com.shoplab.chat.domain.model.enums.CitationOutcome;
 import com.shoplab.chat.domain.model.enums.ContextOutcome;
 import com.shoplab.chat.domain.model.enums.FeedbackRating;
+import com.shoplab.chat.domain.model.enums.IntentFallbackReason;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
+import com.shoplab.chat.domain.model.enums.QueryIntent;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
+import java.util.Locale;
 import org.springframework.stereotype.Component;
 
 /** Chat metrics on the Prometheus registry from LAB-102; the only tag has a fixed set of values. */
@@ -103,6 +107,48 @@ public class MicrometerChatMetrics implements ChatMetricsPort {
                 .tag(ChatConstants.OPERATION_TAG, operation.tagValue())
                 .register(registry)
                 .increment();
+    }
+
+    @Override
+    public void recordIntentClassification(IntentClassification classification) {
+        Counter.builder(ChatConstants.INTENT_CLASSIFICATIONS_METRIC)
+                .description("Intent classifications of chat turns by intent, outcome and classifier")
+                .tag(ChatConstants.INTENT_TAG, classification.intent().name().toLowerCase(Locale.ROOT))
+                .tag(ChatConstants.OUTCOME_TAG, intentOutcome(classification.fallbackReason()))
+                .tag(ChatConstants.CLASSIFIER_TAG, classification.classifierId())
+                .register(registry)
+                .increment();
+    }
+
+    @Override
+    public void recordIntentFilterRelaxation(QueryIntent intent, boolean applied) {
+        Counter.builder(ChatConstants.INTENT_FILTER_RELAXATIONS_METRIC)
+                .description("Single-step filter relaxations within the same source type, by intent and result")
+                .tag(ChatConstants.INTENT_TAG, intent.name().toLowerCase(Locale.ROOT))
+                .tag(ChatConstants.OUTCOME_TAG, applied ? "applied" : "exhausted")
+                .register(registry)
+                .increment();
+    }
+
+    @Override
+    public void recordIntentClassificationDuration(QueryIntent intent, Duration elapsed) {
+        Timer.builder(ChatConstants.INTENT_CLASSIFICATION_DURATION_METRIC)
+                .description("Time to classify the intent of a chat turn")
+                .tag(ChatConstants.INTENT_TAG, intent == null ? "fallback" : intent.name().toLowerCase(Locale.ROOT))
+                .publishPercentileHistogram()
+                .register(registry)
+                .record(elapsed);
+    }
+
+    /** The outcome tag has a closed set of values: matched, the four fallbacks of the contract, or disabled. */
+    private static String intentOutcome(IntentFallbackReason reason) {
+        return switch (reason) {
+            case NONE -> "matched";
+            case LOW_CONFIDENCE -> "fallback_low_confidence";
+            case ERROR -> "fallback_error";
+            case TIMEOUT -> "fallback_timeout";
+            case DISABLED -> "disabled";
+        };
     }
 
     @Override

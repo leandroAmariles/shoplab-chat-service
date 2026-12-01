@@ -8,6 +8,7 @@ import com.shoplab.chat.domain.model.ChatEvent;
 import com.shoplab.chat.domain.model.ChatEvent.ErrorEvent;
 import com.shoplab.chat.domain.model.ChatEvent.TokenEvent;
 import com.shoplab.chat.domain.model.ContextFragment;
+import com.shoplab.chat.domain.model.IntentClassification;
 import com.shoplab.chat.domain.model.PromptMessage;
 import com.shoplab.chat.domain.model.PromptReference;
 import com.shoplab.chat.domain.model.RetrievalTrace;
@@ -30,6 +31,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -150,6 +152,9 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
         private volatile int delivered;
         private volatile boolean fixedMessage;
         private volatile boolean smallTalk;
+        private volatile String filterSourceType;
+        private volatile boolean filterApplied;
+        private volatile boolean filterRelaxed;
         private volatile String failureCode;
         private volatile FailureStage failedStage;
         private volatile Generation generation;
@@ -248,6 +253,14 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
                         String.valueOf(retrieval.candidates()));
                 span.setAttribute(LangfuseAttributes.observationMetadata("delivered"),
                         String.valueOf(retrieval.delivered().size()));
+                if (filterSourceType != null) {
+                    span.setAttribute(LangfuseAttributes.observationMetadata("filter_source_type"),
+                            filterSourceType);
+                    span.setAttribute(LangfuseAttributes.observationMetadata("filter_applied"),
+                            String.valueOf(filterApplied));
+                    span.setAttribute(LangfuseAttributes.observationMetadata("filter_relaxed"),
+                            String.valueOf(filterRelaxed));
+                }
                 retrieval.delivered().stream().mapToDouble(ContextFragment::score).max()
                         .ifPresent(best -> span.setAttribute(LangfuseAttributes.observationMetadata("best_score"),
                                 String.valueOf(best)));
@@ -262,6 +275,28 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
         @Override
         public void smallTalkAnswer() {
             smallTalk = true;
+        }
+
+        /** Additive trace metadata of LAB-36: the intent, its confidence, the classifier and any fallback. */
+        @Override
+        public void intentRouting(IntentClassification classification) {
+            safely("the intent", () -> {
+                root.setAttribute(LangfuseAttributes.traceMetadata("intent"),
+                        classification.intent().name().toLowerCase(Locale.ROOT));
+                root.setAttribute(LangfuseAttributes.traceMetadata("intent_confidence"),
+                        String.valueOf(classification.confidence()));
+                root.setAttribute(LangfuseAttributes.traceMetadata("intent_classifier"),
+                        classification.classifierId());
+                root.setAttribute(LangfuseAttributes.traceMetadata("intent_fallback"),
+                        classification.fallbackReason().name().toLowerCase(Locale.ROOT));
+            });
+        }
+
+        @Override
+        public void retrievalFilter(String sourceType, boolean applied, boolean relaxed) {
+            filterSourceType = sourceType == null ? null : sourceType.toLowerCase(Locale.ROOT);
+            filterApplied = applied;
+            filterRelaxed = relaxed;
         }
 
         /**

@@ -1,10 +1,12 @@
 package com.shoplab.chat.application.port.out;
 
+import com.shoplab.chat.domain.model.IntentClassification;
 import com.shoplab.chat.domain.model.enums.ChatOutcome;
 import com.shoplab.chat.domain.model.enums.CitationOutcome;
 import com.shoplab.chat.domain.model.enums.ContextOutcome;
 import com.shoplab.chat.domain.model.enums.FeedbackRating;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
+import com.shoplab.chat.domain.model.enums.QueryIntent;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import java.time.Duration;
 
@@ -28,6 +30,24 @@ public interface ChatMetricsPort {
 
     /** The conversation memory failed while reading or writing. */
     void recordMemoryFailure(MemoryOperation operation);
+
+    /**
+     * The intent chosen for a turn, counted once by intent, outcome (matched or the reason of the fallback) and
+     * classifier (specs/LAB-36). Never the message.
+     */
+    default void recordIntentClassification(IntentClassification classification) {
+        // optional in test doubles
+    }
+
+    /** A retrieval with no fragments was retried once with the relaxed filter; {@code applied} says it found some. */
+    default void recordIntentFilterRelaxation(QueryIntent intent, boolean applied) {
+        // optional in test doubles
+    }
+
+    /** Time to classify the intent of a turn; {@code intent} is {@code null} when the turn fell back. */
+    default void recordIntentClassificationDuration(QueryIntent intent, Duration elapsed) {
+        // optional in test doubles
+    }
 
     /** A customer rating (UP or DOWN) was recorded or updated in {@code chat.feedback}. */
     default void recordFeedback(FeedbackRating rating) {

@@ -7,6 +7,7 @@ import com.shoplab.chat.application.port.out.KnowledgeContextPort;
 import com.shoplab.chat.config.RetrievalClientProperties;
 import com.shoplab.chat.domain.exception.KnowledgeRetrievalException;
 import com.shoplab.chat.domain.model.ContextFragment;
+import com.shoplab.chat.domain.model.RetrievalFilterCriteria;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -42,7 +43,20 @@ public class HttpKnowledgeSearchClient implements KnowledgeContextPort {
 
     @Override
     public Mono<List<ContextFragment>> retrieve(String question, int limit) {
-        return Mono.defer(() -> search.searchKnowledge(question, limit))
+        return retrieve(question, limit, RetrievalFilterCriteria.defaultKnowledge());
+    }
+
+    /**
+     * A plain knowledge search sends no filter parameter at all, so the request is the one of before LAB-36; any
+     * other criteria is sent as the optional filters of the contract (specs/LAB-36).
+     */
+    @Override
+    public Mono<List<ContextFragment>> retrieve(String question, int limit, RetrievalFilterCriteria filters) {
+        RetrievalFilterCriteria criteria = filters == null ? RetrievalFilterCriteria.defaultKnowledge() : filters;
+        String sourceType = criteria.isDefaultKnowledge() ? null : criteria.sourceType();
+        List<String> topics = criteria.topics().isEmpty() ? null : criteria.topics();
+        return Mono.defer(() -> search.searchKnowledge(question, limit, sourceType, topics, criteria.documentType(),
+                        criteria.category(), criteria.minPrice(), criteria.maxPrice(), criteria.inStock()))
                 .timeout(timeout)
                 .flatMap(response -> Mono.justOrEmpty(response.getBody()))
                 .switchIfEmpty(Mono.error(() -> new IllegalStateException("The search answered without a body")))
