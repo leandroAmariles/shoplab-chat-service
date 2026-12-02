@@ -29,7 +29,7 @@
         <checkstyle.version>14.4.0</checkstyle.version>
         <pmd.version>3.28.0</pmd.version>
         <shoplab-contracts.version>1.8.0</shoplab-contracts.version>
-        <retrieval-stubs.version>0.2.0</retrieval-stubs.version>
+        <retrieval-stubs.version>0.5.0</retrieval-stubs.version>
         <argLine/>
     </properties>
 
