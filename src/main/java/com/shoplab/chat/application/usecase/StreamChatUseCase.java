@@ -9,7 +9,10 @@ import com.shoplab.chat.application.port.out.KnowledgeContextPort;
 import com.shoplab.chat.application.port.out.TurnTrace;
 import com.shoplab.chat.config.ChatProperties;
 import com.shoplab.chat.config.IntentRoutingProperties;
+import com.shoplab.chat.config.QueryRewriteProperties;
 import com.shoplab.chat.config.RagProperties;
+import com.shoplab.chat.domain.service.QueryFusion;
+import com.shoplab.chat.domain.model.RewrittenQueryPlan;
 import com.shoplab.chat.domain.exception.ChatModelException;
 import com.shoplab.chat.domain.model.AnswerSource;
 import com.shoplab.chat.domain.model.ChatEvent;
@@ -77,13 +80,24 @@ public class StreamChatUseCase implements StreamChatServicePort {
     private final IntentClassifierPort intentClassifier;
     private final IntentFilterMapper intentMapper;
     private final IntentRoutingProperties routing;
+    private final QueryPreparationService queryPreparation;
+    private final QueryRewriteProperties queryRewriteProperties;
 
     /** The chat without intent routing: every question is searched in the knowledge base as before LAB-36. */
     public StreamChatUseCase(ChatModelPort chatModel, KnowledgeContextPort knowledgeContext,
             ContextSelector contextSelector, ConversationHistory history, ChatMetricsPort metrics,
             ChatProperties properties, RagProperties ragProperties, ChatTracePort chatTrace, SmallTalk smallTalk) {
         this(chatModel, knowledgeContext, contextSelector, history, metrics, properties, ragProperties, chatTrace,
-                smallTalk, null, null, IntentRoutingProperties.disabled());
+                smallTalk, null, null, IntentRoutingProperties.disabled(), null, QueryRewriteProperties.disabled());
+    }
+
+    public StreamChatUseCase(ChatModelPort chatModel, KnowledgeContextPort knowledgeContext,
+            ContextSelector contextSelector, ConversationHistory history, ChatMetricsPort metrics,
+            ChatProperties properties, RagProperties ragProperties, ChatTracePort chatTrace, SmallTalk smallTalk,
+            IntentClassifierPort intentClassifier, IntentFilterMapper intentMapper,
+            IntentRoutingProperties routing) {
+        this(chatModel, knowledgeContext, contextSelector, history, metrics, properties, ragProperties, chatTrace,
+                smallTalk, intentClassifier, intentMapper, routing, null, QueryRewriteProperties.disabled());
     }
 
     @Autowired
@@ -91,7 +105,8 @@ public class StreamChatUseCase implements StreamChatServicePort {
             ContextSelector contextSelector, ConversationHistory history, ChatMetricsPort metrics,
             ChatProperties properties, RagProperties ragProperties, ChatTracePort chatTrace, SmallTalk smallTalk,
             IntentClassifierPort intentClassifier, IntentFilterMapper intentMapper,
-            IntentRoutingProperties routing) {
+            IntentRoutingProperties routing, QueryPreparationService queryPreparation,
+            QueryRewriteProperties queryRewriteProperties) {
         this.chatModel = chatModel;
         this.knowledgeContext = knowledgeContext;
         this.contextSelector = contextSelector;
@@ -104,6 +119,9 @@ public class StreamChatUseCase implements StreamChatServicePort {
         this.intentClassifier = intentClassifier;
         this.intentMapper = intentMapper;
         this.routing = routing;
+        this.queryPreparation = queryPreparation;
+        this.queryRewriteProperties = queryRewriteProperties == null
+                ? QueryRewriteProperties.disabled() : queryRewriteProperties;
     }
 
     @Override
@@ -291,32 +309,111 @@ public class StreamChatUseCase implements StreamChatServicePort {
         AtomicBoolean relaxed = new AtomicBoolean();
         AtomicReference<RetrievedContext> lastSearch = new AtomicReference<>();
         IntentFilterMapper.RoutingPlan plan = route.plan();
-        String searchText = history.searchText(command.message(), selection, route.carryContext());
         double threshold = plan == null ? ragProperties.similarityThreshold() : plan.similarityThreshold();
-        // Only the search itself is a failed retrieval; a bug of the selector travels on as the turn's error.
-        Consumer<Throwable> searchFailed = error -> {
-            metrics.recordContext(ContextOutcome.FAILED, 0, elapsedSince(startedAt));
-            trace.retrieval(new RetrievalTrace(searchText, 0, List.of(), true), elapsedSince(startedAt));
-        };
-        return search(searchText, plan == null ? null : plan.initialFilter(), threshold, candidatesFound,
-                lastSearch, searchFailed)
-                .flatMap(selected -> selected.isEmpty() && plan != null && plan.relaxedFilter() != null
-                        ? relax(searchText, plan, threshold, candidatesFound, lastSearch, relaxed, searchFailed)
-                        : Mono.just(selected))
-                .doOnNext(selected -> {
-                    recordContext(command, selected, candidatesFound.get(), startedAt);
-                    RetrievedContext answered = lastSearch.get();
-                    if (answered != null && answered.mode() == SearchMode.HYBRID) {
-                        trace.retrievalMode(answered.mode(), answered.degraded(), answered.vectorCandidates(),
-                                answered.lexicalCandidates());
+
+        Mono<RewrittenQueryPlan> queryPlanMono = prepareQueryPlan(command, selection, route);
+        return queryPlanMono.flatMap(queryPlan -> {
+            String searchText = queryPlan.standaloneQuery();
+            Consumer<Throwable> searchFailed = error -> {
+                metrics.recordContext(ContextOutcome.FAILED, 0, elapsedSince(startedAt));
+                trace.retrieval(new RetrievalTrace(searchText, 0, List.of(), true), elapsedSince(startedAt));
+            };
+            return searchQueries(queryPlan.queries(), plan == null ? null : plan.initialFilter(), threshold,
+                    candidatesFound, lastSearch, searchFailed)
+                    .flatMap(selected -> selected.isEmpty() && plan != null && plan.relaxedFilter() != null
+                            ? relax(searchText, plan, threshold, candidatesFound, lastSearch, relaxed, searchFailed)
+                            : Mono.just(selected))
+                    .doOnNext(selected -> {
+                        recordContext(command, selected, candidatesFound.get(), startedAt);
+                        RetrievedContext answered = lastSearch.get();
+                        if (answered != null && answered.mode() == SearchMode.HYBRID) {
+                            trace.retrievalMode(answered.mode(), answered.degraded(), answered.vectorCandidates(),
+                                    answered.lexicalCandidates());
+                        }
+                        if (plan != null) {
+                            trace.retrievalFilter(plan.initialFilter().sourceType(),
+                                    plan.initialFilter().hasSecondaryFilters(), relaxed.get());
+                        }
+                        trace.retrieval(new RetrievalTrace(searchText, candidatesFound.get(), selected, false),
+                                elapsedSince(startedAt));
+                    });
+        });
+    }
+
+    private Mono<RewrittenQueryPlan> prepareQueryPlan(StreamChatCommand command, HistorySelection selection,
+            Route route) {
+        boolean enabled = queryPreparation != null
+                && (Boolean.TRUE.equals(queryRewriteProperties.rewriteEnabled())
+                        || Boolean.TRUE.equals(queryRewriteProperties.multiQueryEnabled()));
+        if (!enabled) {
+            String searchText = history.searchText(command.message(), selection, route.carryContext());
+            return Mono.just(RewrittenQueryPlan.single(command.message(), searchText, Optional.empty()));
+        }
+        List<ConversationTurn> turns = route.carryContext() ? selection.turns() : List.of();
+        return queryPreparation.prepare(command.message(), turns);
+    }
+
+    private Mono<List<ContextFragment>> searchQueries(List<String> queries, RetrievalFilterCriteria filter,
+            double threshold, AtomicInteger candidatesFound, AtomicReference<RetrievedContext> lastSearch,
+            Consumer<Throwable> searchFailed) {
+        if (queries.size() == 1) {
+            return search(queries.get(0), filter, threshold, candidatesFound, lastSearch, searchFailed);
+        }
+        return Flux.fromIterable(queries)
+                .flatMap(q -> found(q, filter)
+                        .defaultIfEmpty(RetrievedContext.vector(List.of()))
+                        .map(QuerySearchOutcome::success)
+                        .onErrorResume(err -> Mono.just(QuerySearchOutcome.failure(err))))
+                .collectList()
+                .flatMap(outcomes -> {
+                    List<RetrievedContext> successes = outcomes.stream()
+                            .filter(o -> o.error() == null)
+                            .map(QuerySearchOutcome::context)
+                            .toList();
+                    int failedCount = outcomes.size() - successes.size();
+                    if (successes.isEmpty()) {
+                        Throwable firstError = outcomes.get(0).error();
+                        searchFailed.accept(firstError);
+                        return Mono.error(firstError);
                     }
-                    if (plan != null) {
-                        trace.retrievalFilter(plan.initialFilter().sourceType(),
-                                plan.initialFilter().hasSecondaryFilters(), relaxed.get());
+                    if (failedCount > 0) {
+                        LOG.warn("Partial multi-query retrieval failure: succeeded={}, failed={}",
+                                successes.size(), failedCount);
                     }
-                    trace.retrieval(new RetrievalTrace(searchText, candidatesFound.get(), selected, false),
-                            elapsedSince(startedAt));
+                    QueryFusion.FusionOutcome fused = QueryFusion.fuse(
+                            successes.stream().map(RetrievedContext::fragments).toList(),
+                            queryRewriteProperties.rrfK(),
+                            ragProperties.topK());
+                    metrics.recordMultiQueryFusion(
+                            fused.totalCandidatesBeforeDedup(), fused.fragments().size(), failedCount);
+                    RetrievedContext combined = combineMetadata(successes, fused.fragments());
+                    candidatesFound.set(combined.fragments().size());
+                    lastSearch.set(combined);
+                    metrics.recordRetrievalSearch(combined.mode(), combined.degraded());
+                    return Mono.just(contextSelector.select(
+                            combined, threshold, ragProperties.maxContextCharacters()));
                 });
+    }
+
+    private static RetrievedContext combineMetadata(List<RetrievedContext> contexts, List<ContextFragment> fused) {
+        boolean anyHybrid = contexts.stream().anyMatch(c -> c.mode() == SearchMode.HYBRID);
+        if (!anyHybrid) {
+            return RetrievedContext.vector(fused);
+        }
+        boolean anyDegraded = contexts.stream().anyMatch(RetrievedContext::degraded);
+        int vectorCount = contexts.stream().mapToInt(RetrievedContext::vectorCandidates).sum();
+        int lexicalCount = contexts.stream().mapToInt(RetrievedContext::lexicalCandidates).sum();
+        return new RetrievedContext(fused, SearchMode.HYBRID, anyDegraded, vectorCount, lexicalCount);
+    }
+
+    private record QuerySearchOutcome(RetrievedContext context, Throwable error) {
+        static QuerySearchOutcome success(RetrievedContext context) {
+            return new QuerySearchOutcome(context, null);
+        }
+
+        static QuerySearchOutcome failure(Throwable error) {
+            return new QuerySearchOutcome(null, error);
+        }
     }
 
     /** One search and the selection of its fragments; a plain knowledge search is the one of before LAB-36. */
