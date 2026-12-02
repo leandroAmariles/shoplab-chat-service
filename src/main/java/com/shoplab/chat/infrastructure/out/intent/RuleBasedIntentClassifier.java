@@ -40,10 +40,10 @@ public class RuleBasedIntentClassifier implements IntentClassifierPort {
     private static final Pattern NON_WORD = Pattern.compile("[^\\p{L}\\p{N}\\s]");
     private static final Pattern SPACES = Pattern.compile("\\s+");
     private static final Pattern ORDER_CODE_PATTERN =
-            Pattern.compile("(?:#\\d{3,}|\\bord[-_ ]?\\d{3,}\\b|\\bpedido\\s+(?:numero\\s+|nro\\s+|#)?\\d+\\b)");
+            Pattern.compile("#\\d{3,}|\\bord[-_ ]?\\d{3,}\\b|\\bpedido\\s+(?:numero\\s+|nro\\s+|#)?\\d+\\b");
     private static final Pattern PRICE_RANGE_PATTERN = Pattern.compile(
             "\\bentre\\s+(?:r\\$|\\$|€|eur|brl)?\\s*(\\d+(?:[.,]\\d{1,2})?)\\s+"
-                    + "(?:y|e|a)\\s+(?:r\\$|\\$|€|eur|brl)?\\s*(\\d+(?:[.,]\\d{1,2})?)\\b");
+                    + "[yea]\\s+(?:r\\$|\\$|€|eur|brl)?\\s*(\\d+(?:[.,]\\d{1,2})?)\\b");
     private static final Pattern MAX_PRICE_PATTERN = Pattern.compile(
             "\\b(?:por\\s+menos\\s+de|menos\\s+de|hasta|maximo|debajo\\s+de|abaixo\\s+de|ate|under|below)"
                     + "\\s+(?:r\\$|\\$|€|eur|brl)?\\s*(\\d+(?:[.,]\\d{1,2})?)\\b");
