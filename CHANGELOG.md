@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.3.0...v0.4.0) (2026-12-02)
+
+
+### Features
+
+* **chat:** [LAB-37] add query rewriting, multi-query RRF fusion and retrieval preview ([#12](https://github.com/leandroAmariles/shoplab-chat-service/issues/12)) ([5d452cf](https://github.com/leandroAmariles/shoplab-chat-service/commit/5d452cfbce15acc7836c648fc15c8e23c03b5487))
+
 ## [0.3.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.2.0...v0.3.0) (2026-12-02)
 
 
