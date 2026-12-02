@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.1.0...v0.2.0) (2026-12-02)
+
+
+### Features
+
+* **chat:** [LAB-36] route retrieval by intent with metadata filters ([#7](https://github.com/leandroAmariles/shoplab-chat-service/issues/7)) ([2911c60](https://github.com/leandroAmariles/shoplab-chat-service/commit/2911c606aa4e7628638d421e41a49d650839db0a))
+
 ## 0.1.0 (2026-11-26)
 
 

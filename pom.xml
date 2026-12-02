@@ -11,7 +11,7 @@
 
     <groupId>com.shoplab</groupId>
     <artifactId>shoplab-chat-service</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <name>shoplab-chat-service</name>
     <description>Conversational orchestrator of ShopLab: SSE chat, RAG citations, memory, feedback, prompts and traces (LAB-59)</description>
 
