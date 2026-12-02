@@ -32,6 +32,7 @@ shoplab:
       similarity-threshold: ${SHOPLAB_CHAT_RAG_SIMILARITY_THRESHOLD:0.6}
       max-context-characters: ${SHOPLAB_CHAT_RAG_MAX_CONTEXT_CHARACTERS:8000}
       no-context-mode: ${SHOPLAB_CHAT_RAG_NO_CONTEXT_MODE:fixed-message}
+      search-mode: ${SHOPLAB_CHAT_RAG_SEARCH_MODE:vector}
     memory:
       max-turns: ${SHOPLAB_CHAT_MEMORY_MAX_TURNS:5}
       max-history-characters: ${SHOPLAB_CHAT_MEMORY_MAX_HISTORY_CHARACTERS:4000}

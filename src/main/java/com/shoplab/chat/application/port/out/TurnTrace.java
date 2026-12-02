@@ -5,6 +5,7 @@ import com.shoplab.chat.domain.model.PromptMessage;
 import com.shoplab.chat.domain.model.PromptReference;
 import com.shoplab.chat.domain.model.RetrievalTrace;
 import com.shoplab.chat.domain.model.ToolCallTrace;
+import com.shoplab.chat.domain.model.enums.SearchMode;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +74,14 @@ public interface TurnTrace {
      * were active and whether the single relaxation was needed (specs/LAB-36).
      */
     default void retrievalFilter(String sourceType, boolean applied, boolean relaxed) {
+        // nothing is recorded
+    }
+
+    /**
+     * How the search that {@link #retrieval} reports next was answered. Only a hybrid search tells it: the vector
+     * search leaves the trace exactly as it was before LAB-35.
+     */
+    default void retrievalMode(SearchMode mode, boolean degraded, int vectorCandidates, int lexicalCandidates) {
         // nothing is recorded
     }
 

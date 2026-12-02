@@ -10,6 +10,7 @@ import com.shoplab.chat.domain.model.enums.FeedbackRating;
 import com.shoplab.chat.domain.model.enums.IntentFallbackReason;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
 import com.shoplab.chat.domain.model.enums.QueryIntent;
+import com.shoplab.chat.domain.model.enums.SearchMode;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
@@ -149,6 +150,16 @@ public class MicrometerChatMetrics implements ChatMetricsPort {
             case TIMEOUT -> "fallback_timeout";
             case DISABLED -> "disabled";
         };
+    }
+
+    @Override
+    public void recordRetrievalSearch(SearchMode mode, boolean degraded) {
+        Counter.builder(ChatConstants.RETRIEVAL_SEARCH_METRIC)
+                .description("Searches for context by mode and whether the hybrid search answered with one branch")
+                .tag(ChatConstants.MODE_TAG, mode.reportValue())
+                .tag(ChatConstants.DEGRADED_TAG, String.valueOf(degraded))
+                .register(registry)
+                .increment();
     }
 
     @Override

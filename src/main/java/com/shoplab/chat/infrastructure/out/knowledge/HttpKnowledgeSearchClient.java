@@ -8,6 +8,8 @@ import com.shoplab.chat.config.RetrievalClientProperties;
 import com.shoplab.chat.domain.exception.KnowledgeRetrievalException;
 import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.RetrievalFilterCriteria;
+import com.shoplab.chat.domain.model.RetrievedContext;
+import com.shoplab.chat.domain.model.enums.SearchMode;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -52,16 +54,38 @@ public class HttpKnowledgeSearchClient implements KnowledgeContextPort {
      */
     @Override
     public Mono<List<ContextFragment>> retrieve(String question, int limit, RetrievalFilterCriteria filters) {
+        return retrieveContext(question, limit, filters, SearchMode.VECTOR).map(RetrievedContext::fragments);
+    }
+
+    /**
+     * The vector search sends no {@code searchMode} parameter, so its request is the one of before LAB-35 (the service
+     * defaults to {@code VECTOR}); only the hybrid search asks for it (specs/LAB-35).
+     */
+    @Override
+    public Mono<RetrievedContext> retrieveContext(String question, int limit, RetrievalFilterCriteria filters,
+            SearchMode mode) {
         RetrievalFilterCriteria criteria = filters == null ? RetrievalFilterCriteria.defaultKnowledge() : filters;
         String sourceType = criteria.isDefaultKnowledge() ? null : criteria.sourceType();
         List<String> topics = criteria.topics().isEmpty() ? null : criteria.topics();
+        String searchMode = mode == SearchMode.HYBRID ? mode.externalValue() : null;
         return Mono.defer(() -> search.searchKnowledge(question, limit, sourceType, topics, criteria.documentType(),
-                        criteria.category(), criteria.minPrice(), criteria.maxPrice(), criteria.inStock()))
+                        criteria.category(), criteria.minPrice(), criteria.maxPrice(), criteria.inStock(),
+                        searchMode))
                 .timeout(timeout)
                 .flatMap(response -> Mono.justOrEmpty(response.getBody()))
                 .switchIfEmpty(Mono.error(() -> new IllegalStateException("The search answered without a body")))
-                .map(this::toFragments)
+                .map(response -> toContext(response, mode))
                 .onErrorMap(KnowledgeRetrievalException::new);
+    }
+
+    private RetrievedContext toContext(KnowledgeSearchResponse response, SearchMode requested) {
+        List<ContextFragment> fragments = toFragments(response);
+        if (requested != SearchMode.HYBRID) {
+            return RetrievedContext.vector(fragments);
+        }
+        return new RetrievedContext(fragments, SearchMode.HYBRID, Boolean.TRUE.equals(response.getDegraded()),
+                Objects.requireNonNullElse(response.getVectorCandidates(), 0),
+                Objects.requireNonNullElse(response.getLexicalCandidates(), 0));
     }
 
     /** A hit without text carries nothing for the model; it is dropped, and the log never says what it held. */

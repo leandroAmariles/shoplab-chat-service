@@ -25,6 +25,7 @@ import com.shoplab.chat.domain.exception.ChatModelException;
 import com.shoplab.chat.domain.exception.KnowledgeRetrievalException;
 import com.shoplab.chat.domain.model.AnswerSource;
 import com.shoplab.chat.domain.model.ContextFragment;
+import com.shoplab.chat.domain.model.RetrievedContext;
 import com.shoplab.chat.domain.model.constants.ChatConstants;
 import com.shoplab.chat.domain.model.enums.CitationOutcome;
 import com.shoplab.chat.domain.model.enums.ContextOutcome;
@@ -722,7 +723,8 @@ class StreamChatUseCaseTests {
         ChatModelPort model = mock(ChatModelPort.class);
         ContextSelector selector = mock(ContextSelector.class);
         when(knowledge.retrieve(any(), anyInt())).thenReturn(Mono.just(List.of(fragment("Text.", 0.9))));
-        when(selector.select(any(), anyDouble(), anyInt())).thenThrow(new IllegalStateException("bug"));
+        when(selector.select(any(RetrievedContext.class), anyDouble(), anyInt()))
+                .thenThrow(new IllegalStateException("bug"));
         StreamChatUseCase useCase = new StreamChatUseCase(model, knowledge, selector,
                 history(new MemoryProperties(null, null, null)), metrics,
                 new ChatProperties(MAX_LENGTH), rag(null, null), new NoOpChatTrace(), smallTalk());

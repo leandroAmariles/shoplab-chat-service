@@ -26,6 +26,7 @@ import com.shoplab.chat.domain.model.IntentClassificationRequest;
 import com.shoplab.chat.domain.model.IntentFilterHints;
 import com.shoplab.chat.domain.model.RetrievalFilterCriteria;
 import com.shoplab.chat.domain.model.RetrievalTrace;
+import com.shoplab.chat.domain.model.RetrievedContext;
 import com.shoplab.chat.domain.model.StreamChatCommand;
 import com.shoplab.chat.domain.model.enums.ChatOutcome;
 import com.shoplab.chat.domain.model.enums.CitationOutcome;
@@ -36,6 +37,7 @@ import com.shoplab.chat.domain.model.constants.PromptConstants;
 import com.shoplab.chat.domain.model.enums.IntentFallbackReason;
 import com.shoplab.chat.domain.model.enums.NoContextMode;
 import com.shoplab.chat.domain.model.enums.QueryIntent;
+import com.shoplab.chat.domain.model.enums.SearchMode;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import com.shoplab.chat.shared.constants.GatewayHeaders;
 import com.shoplab.chat.shared.exception.ExceptionUtil;
@@ -287,6 +289,7 @@ public class StreamChatUseCase implements StreamChatServicePort {
         long startedAt = System.nanoTime();
         AtomicInteger candidatesFound = new AtomicInteger();
         AtomicBoolean relaxed = new AtomicBoolean();
+        AtomicReference<RetrievedContext> lastSearch = new AtomicReference<>();
         IntentFilterMapper.RoutingPlan plan = route.plan();
         String searchText = history.searchText(command.message(), selection, route.carryContext());
         double threshold = plan == null ? ragProperties.similarityThreshold() : plan.similarityThreshold();
@@ -296,12 +299,17 @@ public class StreamChatUseCase implements StreamChatServicePort {
             trace.retrieval(new RetrievalTrace(searchText, 0, List.of(), true), elapsedSince(startedAt));
         };
         return search(searchText, plan == null ? null : plan.initialFilter(), threshold, candidatesFound,
-                searchFailed)
+                lastSearch, searchFailed)
                 .flatMap(selected -> selected.isEmpty() && plan != null && plan.relaxedFilter() != null
-                        ? relax(searchText, plan, threshold, candidatesFound, relaxed, searchFailed)
+                        ? relax(searchText, plan, threshold, candidatesFound, lastSearch, relaxed, searchFailed)
                         : Mono.just(selected))
                 .doOnNext(selected -> {
                     recordContext(command, selected, candidatesFound.get(), startedAt);
+                    RetrievedContext answered = lastSearch.get();
+                    if (answered != null && answered.mode() == SearchMode.HYBRID) {
+                        trace.retrievalMode(answered.mode(), answered.degraded(), answered.vectorCandidates(),
+                                answered.lexicalCandidates());
+                    }
                     if (plan != null) {
                         trace.retrievalFilter(plan.initialFilter().sourceType(),
                                 plan.initialFilter().hasSecondaryFilters(), relaxed.get());
@@ -313,16 +321,32 @@ public class StreamChatUseCase implements StreamChatServicePort {
 
     /** One search and the selection of its fragments; a plain knowledge search is the one of before LAB-36. */
     private Mono<List<ContextFragment>> search(String searchText, RetrievalFilterCriteria filter, double threshold,
-            AtomicInteger candidatesFound, Consumer<Throwable> searchFailed) {
-        Mono<List<ContextFragment>> found = filter == null || filter.isDefaultKnowledge()
-                ? knowledgeContext.retrieve(searchText, ragProperties.topK())
-                : knowledgeContext.retrieve(searchText, ragProperties.topK(), filter);
-        return found
+            AtomicInteger candidatesFound, AtomicReference<RetrievedContext> lastSearch,
+            Consumer<Throwable> searchFailed) {
+        return found(searchText, filter)
                 .doOnError(searchFailed)
-                .defaultIfEmpty(List.of())
-                .doOnNext(candidates -> candidatesFound.set(candidates.size()))
+                .defaultIfEmpty(RetrievedContext.vector(List.of()))
+                .doOnNext(candidates -> {
+                    candidatesFound.set(candidates.fragments().size());
+                    lastSearch.set(candidates);
+                    metrics.recordRetrievalSearch(candidates.mode(), candidates.degraded());
+                })
                 .map(candidates -> contextSelector.select(candidates, threshold,
                         ragProperties.maxContextCharacters()));
+    }
+
+    /**
+     * The vector search goes through the same calls as before LAB-35; only the hybrid one asks for the mode, so the
+     * default configuration changes nothing in the request, the answer or the doubles the tests rely on.
+     */
+    private Mono<RetrievedContext> found(String searchText, RetrievalFilterCriteria filter) {
+        if (ragProperties.searchMode() == SearchMode.HYBRID) {
+            return knowledgeContext.retrieveContext(searchText, ragProperties.topK(), filter, SearchMode.HYBRID);
+        }
+        Mono<List<ContextFragment>> fragments = filter == null || filter.isDefaultKnowledge()
+                ? knowledgeContext.retrieve(searchText, ragProperties.topK())
+                : knowledgeContext.retrieve(searchText, ragProperties.topK(), filter);
+        return fragments.map(RetrievedContext::vector);
     }
 
     /**
@@ -330,11 +354,11 @@ public class StreamChatUseCase implements StreamChatServicePort {
      * the secondary filters the plan marks as droppable. It never crosses from the catalog to the policies.
      */
     private Mono<List<ContextFragment>> relax(String searchText, IntentFilterMapper.RoutingPlan plan,
-            double threshold, AtomicInteger candidatesFound, AtomicBoolean relaxed,
-            Consumer<Throwable> searchFailed) {
+            double threshold, AtomicInteger candidatesFound, AtomicReference<RetrievedContext> lastSearch,
+            AtomicBoolean relaxed, Consumer<Throwable> searchFailed) {
         relaxed.set(true);
         QueryIntent intent = plan.effectiveClassification().intent();
-        return search(searchText, plan.relaxedFilter(), threshold, candidatesFound, searchFailed)
+        return search(searchText, plan.relaxedFilter(), threshold, candidatesFound, lastSearch, searchFailed)
                 .doOnNext(selected -> metrics.recordIntentFilterRelaxation(intent, !selected.isEmpty()));
     }
 
