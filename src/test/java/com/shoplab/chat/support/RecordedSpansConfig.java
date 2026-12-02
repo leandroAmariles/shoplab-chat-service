@@ -3,9 +3,11 @@ package com.shoplab.chat.support;
 import com.shoplab.chat.application.port.out.ChatTracePort;
 import com.shoplab.chat.infrastructure.out.tracing.LangfuseChatTrace;
 import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.sdk.common.CompletableResultCode;
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
+import java.util.Collection;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -26,7 +28,26 @@ public class RecordedSpansConfig {
     @Bean
     @Primary
     SpanExporter recordedSpanExporter() {
-        return SPANS;
+        // SPANS is shared by every context of the suite. When Spring evicts an old context from its cache (32 by
+        // default) the provider of that context shuts its exporter down, and an InMemorySpanExporter that was shut
+        // down rejects every later span, so the trace tests that run afterwards would see nothing. Closing a context
+        // must not stop it.
+        return new SpanExporter() {
+            @Override
+            public CompletableResultCode export(Collection<SpanData> spans) {
+                return SPANS.export(spans);
+            }
+
+            @Override
+            public CompletableResultCode flush() {
+                return SPANS.flush();
+            }
+
+            @Override
+            public CompletableResultCode shutdown() {
+                return CompletableResultCode.ofSuccess();
+            }
+        };
     }
 
     /** Turns the tracing on for a test class, with fast deliveries. */

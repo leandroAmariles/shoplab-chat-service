@@ -3,6 +3,7 @@ package com.shoplab.chat.support;
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
 import com.shoplab.chat.domain.exception.KnowledgeRetrievalException;
 import com.shoplab.chat.domain.model.ContextFragment;
+import com.shoplab.chat.domain.model.RetrievalFilterCriteria;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
@@ -15,6 +16,7 @@ import reactor.core.publisher.Mono;
 public class StubKnowledgeContext implements KnowledgeContextPort {
 
     private final List<String> questions = new CopyOnWriteArrayList<>();
+    private final List<RetrievalFilterCriteria> filters = new CopyOnWriteArrayList<>();
     private volatile Function<String, List<ContextFragment>> search = question -> List.of();
     private volatile boolean failing;
 
@@ -27,6 +29,20 @@ public class StubKnowledgeContext implements KnowledgeContextPort {
             }
             return Mono.just(search.apply(question).stream().limit(limit).toList());
         });
+    }
+
+    /**
+     * The search narrowed by the intent of the question (specs/LAB-36). The stub answers as for the plain question,
+     * since the filters are checked where they are applied; it only remembers them.
+     */
+    @Override
+    public Mono<List<ContextFragment>> retrieve(String question, int limit, RetrievalFilterCriteria criteria) {
+        filters.add(criteria);
+        return retrieve(question, limit);
+    }
+
+    public List<RetrievalFilterCriteria> filters() {
+        return List.copyOf(filters);
     }
 
     public void answers(ContextFragment... fragments) {
@@ -46,6 +62,7 @@ public class StubKnowledgeContext implements KnowledgeContextPort {
         this.search = question -> List.of();
         this.failing = false;
         questions.clear();
+        filters.clear();
     }
 
     public List<String> questions() {

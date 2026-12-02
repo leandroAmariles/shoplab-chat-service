@@ -4,9 +4,11 @@ import com.shoplab.chat.application.port.in.StreamChatServicePort;
 import com.shoplab.chat.application.port.out.ChatMetricsPort;
 import com.shoplab.chat.application.port.out.ChatModelPort;
 import com.shoplab.chat.application.port.out.ChatTracePort;
+import com.shoplab.chat.application.port.out.IntentClassifierPort;
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
 import com.shoplab.chat.application.port.out.TurnTrace;
 import com.shoplab.chat.config.ChatProperties;
+import com.shoplab.chat.config.IntentRoutingProperties;
 import com.shoplab.chat.config.RagProperties;
 import com.shoplab.chat.domain.exception.ChatModelException;
 import com.shoplab.chat.domain.model.AnswerSource;
@@ -19,14 +21,21 @@ import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.ConversationId;
 import com.shoplab.chat.domain.model.ConversationTurn;
 import com.shoplab.chat.domain.model.HistorySelection;
+import com.shoplab.chat.domain.model.IntentClassification;
+import com.shoplab.chat.domain.model.IntentClassificationRequest;
+import com.shoplab.chat.domain.model.IntentFilterHints;
+import com.shoplab.chat.domain.model.RetrievalFilterCriteria;
 import com.shoplab.chat.domain.model.RetrievalTrace;
 import com.shoplab.chat.domain.model.StreamChatCommand;
 import com.shoplab.chat.domain.model.enums.ChatOutcome;
 import com.shoplab.chat.domain.model.enums.CitationOutcome;
 import com.shoplab.chat.domain.model.enums.ContextOutcome;
 import com.shoplab.chat.domain.model.constants.GatewayConstants;
+import com.shoplab.chat.domain.model.constants.IntentRoutingConstants;
 import com.shoplab.chat.domain.model.constants.PromptConstants;
+import com.shoplab.chat.domain.model.enums.IntentFallbackReason;
 import com.shoplab.chat.domain.model.enums.NoContextMode;
+import com.shoplab.chat.domain.model.enums.QueryIntent;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import com.shoplab.chat.shared.constants.GatewayHeaders;
 import com.shoplab.chat.shared.exception.ExceptionUtil;
@@ -35,12 +44,15 @@ import com.shoplab.chat.shared.exception.ResponseCodeEnum;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -60,10 +72,24 @@ public class StreamChatUseCase implements StreamChatServicePort {
     private final RagProperties ragProperties;
     private final ChatTracePort chatTrace;
     private final SmallTalk smallTalk;
+    private final IntentClassifierPort intentClassifier;
+    private final IntentFilterMapper intentMapper;
+    private final IntentRoutingProperties routing;
 
+    /** The chat without intent routing: every question is searched in the knowledge base as before LAB-36. */
     public StreamChatUseCase(ChatModelPort chatModel, KnowledgeContextPort knowledgeContext,
             ContextSelector contextSelector, ConversationHistory history, ChatMetricsPort metrics,
             ChatProperties properties, RagProperties ragProperties, ChatTracePort chatTrace, SmallTalk smallTalk) {
+        this(chatModel, knowledgeContext, contextSelector, history, metrics, properties, ragProperties, chatTrace,
+                smallTalk, null, null, IntentRoutingProperties.disabled());
+    }
+
+    @Autowired
+    public StreamChatUseCase(ChatModelPort chatModel, KnowledgeContextPort knowledgeContext,
+            ContextSelector contextSelector, ConversationHistory history, ChatMetricsPort metrics,
+            ChatProperties properties, RagProperties ragProperties, ChatTracePort chatTrace, SmallTalk smallTalk,
+            IntentClassifierPort intentClassifier, IntentFilterMapper intentMapper,
+            IntentRoutingProperties routing) {
         this.chatModel = chatModel;
         this.knowledgeContext = knowledgeContext;
         this.contextSelector = contextSelector;
@@ -73,6 +99,9 @@ public class StreamChatUseCase implements StreamChatServicePort {
         this.ragProperties = ragProperties;
         this.chatTrace = chatTrace;
         this.smallTalk = smallTalk;
+        this.intentClassifier = intentClassifier;
+        this.intentMapper = intentMapper;
+        this.routing = routing;
     }
 
     @Override
@@ -119,7 +148,8 @@ public class StreamChatUseCase implements StreamChatServicePort {
         return selected
                 .flatMapMany(selection -> {
                     trace.historyTurns(selection.turns().size());
-                    return retrieveContext(command, selection, trace)
+                    return route(command, selection, trace)
+                            .flatMap(route -> retrieveContext(command, selection, route, trace))
                             .flatMapMany(context -> {
                                 deliveredDocuments.set(ConversationTurn.documentIdsOf(context));
                                 fixedMessageAnswer.set(answersWithFixedMessage(context));
@@ -253,24 +283,131 @@ public class StreamChatUseCase implements StreamChatServicePort {
      * error, which {@code failed} logs once: the answer is never generated as if the context had been there.
      */
     private Mono<List<ContextFragment>> retrieveContext(StreamChatCommand command, HistorySelection selection,
-            TurnTrace trace) {
+            Route route, TurnTrace trace) {
         long startedAt = System.nanoTime();
         AtomicInteger candidatesFound = new AtomicInteger();
-        String searchText = history.searchText(command.message(), selection);
-        return knowledgeContext.retrieve(searchText, ragProperties.topK())
-                .defaultIfEmpty(List.of())
-                .doOnError(error -> {
-                    metrics.recordContext(ContextOutcome.FAILED, 0, elapsedSince(startedAt));
-                    trace.retrieval(new RetrievalTrace(searchText, 0, List.of(), true), elapsedSince(startedAt));
-                })
-                .doOnNext(candidates -> candidatesFound.set(candidates.size()))
-                .map(candidates -> contextSelector.select(candidates, ragProperties.similarityThreshold(),
-                        ragProperties.maxContextCharacters()))
+        AtomicBoolean relaxed = new AtomicBoolean();
+        IntentFilterMapper.RoutingPlan plan = route.plan();
+        String searchText = history.searchText(command.message(), selection, route.carryContext());
+        double threshold = plan == null ? ragProperties.similarityThreshold() : plan.similarityThreshold();
+        // Only the search itself is a failed retrieval; a bug of the selector travels on as the turn's error.
+        Consumer<Throwable> searchFailed = error -> {
+            metrics.recordContext(ContextOutcome.FAILED, 0, elapsedSince(startedAt));
+            trace.retrieval(new RetrievalTrace(searchText, 0, List.of(), true), elapsedSince(startedAt));
+        };
+        return search(searchText, plan == null ? null : plan.initialFilter(), threshold, candidatesFound,
+                searchFailed)
+                .flatMap(selected -> selected.isEmpty() && plan != null && plan.relaxedFilter() != null
+                        ? relax(searchText, plan, threshold, candidatesFound, relaxed, searchFailed)
+                        : Mono.just(selected))
                 .doOnNext(selected -> {
                     recordContext(command, selected, candidatesFound.get(), startedAt);
+                    if (plan != null) {
+                        trace.retrievalFilter(plan.initialFilter().sourceType(),
+                                plan.initialFilter().hasSecondaryFilters(), relaxed.get());
+                    }
                     trace.retrieval(new RetrievalTrace(searchText, candidatesFound.get(), selected, false),
                             elapsedSince(startedAt));
                 });
+    }
+
+    /** One search and the selection of its fragments; a plain knowledge search is the one of before LAB-36. */
+    private Mono<List<ContextFragment>> search(String searchText, RetrievalFilterCriteria filter, double threshold,
+            AtomicInteger candidatesFound, Consumer<Throwable> searchFailed) {
+        Mono<List<ContextFragment>> found = filter == null || filter.isDefaultKnowledge()
+                ? knowledgeContext.retrieve(searchText, ragProperties.topK())
+                : knowledgeContext.retrieve(searchText, ragProperties.topK(), filter);
+        return found
+                .doOnError(searchFailed)
+                .defaultIfEmpty(List.of())
+                .doOnNext(candidates -> candidatesFound.set(candidates.size()))
+                .map(candidates -> contextSelector.select(candidates, threshold,
+                        ragProperties.maxContextCharacters()));
+    }
+
+    /**
+     * The single relaxation allowed when the filtered search left nothing useful: the same {@code sourceType} without
+     * the secondary filters the plan marks as droppable. It never crosses from the catalog to the policies.
+     */
+    private Mono<List<ContextFragment>> relax(String searchText, IntentFilterMapper.RoutingPlan plan,
+            double threshold, AtomicInteger candidatesFound, AtomicBoolean relaxed,
+            Consumer<Throwable> searchFailed) {
+        relaxed.set(true);
+        QueryIntent intent = plan.effectiveClassification().intent();
+        return search(searchText, plan.relaxedFilter(), threshold, candidatesFound, searchFailed)
+                .doOnNext(selected -> metrics.recordIntentFilterRelaxation(intent, !selected.isEmpty()));
+    }
+
+    /**
+     * What the turn is searched with. Without a classifier installed the turn is the legacy one. Otherwise the intent
+     * of the message is classified within {@code classifier-timeout}; any failure, timeout or low confidence ends as the
+     * safe knowledge search without secondary filters, never as an error of the turn (specs/LAB-36).
+     */
+    private Mono<Route> route(StreamChatCommand command, HistorySelection selection, TurnTrace trace) {
+        if (intentClassifier == null || intentMapper == null) {
+            return Mono.just(Route.LEGACY);
+        }
+        double defaultThreshold = ragProperties.similarityThreshold();
+        if (!routing.enabled()) {
+            return Mono.just(finishRoute(intentMapper.map(null, defaultThreshold), null, Duration.ZERO, trace));
+        }
+        long startedAt = System.nanoTime();
+        boolean shortFollowUp = history.isShortFollowUp(command.message(), selection);
+        return previousIntent(selection)
+                .flatMap(previous -> classify(new IntentClassificationRequest(command.message(),
+                        previous.orElse(null), shortFollowUp))
+                        .map(classification -> finishRoute(intentMapper.map(classification, defaultThreshold),
+                                previous.orElse(null), elapsedSince(startedAt), trace)));
+    }
+
+    private Route finishRoute(IntentFilterMapper.RoutingPlan plan, QueryIntent previous, Duration elapsed,
+            TurnTrace trace) {
+        IntentClassification effective = plan.effectiveClassification();
+        metrics.recordIntentClassification(effective);
+        if (routing.enabled()) {
+            metrics.recordIntentClassificationDuration(effective.isFallback() ? null : effective.intent(), elapsed);
+        }
+        trace.intentRouting(effective);
+        boolean intentChanged = !effective.isFallback() && previous != null && previous != effective.intent();
+        return new Route(plan, !intentChanged);
+    }
+
+    /**
+     * The intent of the last real question of the conversation, to tell a change of subject from a follow-up. An
+     * unknown one (no history, low confidence, any failure) is empty and the earlier questions are carried as before.
+     */
+    private Mono<Optional<QueryIntent>> previousIntent(HistorySelection selection) {
+        return history.lastTopicalQuestion(selection)
+                .map(question -> classify(new IntentClassificationRequest(question, null, false))
+                        .map(classification -> classification.isFallback()
+                                || classification.confidence() < routing.confidenceThreshold()
+                                ? Optional.<QueryIntent>empty() : Optional.of(classification.intent())))
+                .orElseGet(() -> Mono.just(Optional.empty()));
+    }
+
+    /** The classification, or the fallback that routes to the knowledge base when the classifier fails or is slow. */
+    private Mono<IntentClassification> classify(IntentClassificationRequest request) {
+        return Mono.defer(() -> intentClassifier.classify(request))
+                .timeout(routing.classifierTimeout())
+                .onErrorResume(error -> {
+                    IntentFallbackReason reason = error instanceof TimeoutException
+                            ? IntentFallbackReason.TIMEOUT : IntentFallbackReason.ERROR;
+                    LOG.warn("The intent classifier failed, routing to the knowledge base: reason={}, error={}",
+                            reason, error.getClass().getSimpleName());
+                    return Mono.just(new IntentClassification(QueryIntent.POLICY, 0.0,
+                            IntentRoutingConstants.UNKNOWN_CLASSIFIER_ID, reason, IntentFilterHints.empty()));
+                })
+                .defaultIfEmpty(new IntentClassification(QueryIntent.POLICY, 0.0,
+                        IntentRoutingConstants.UNKNOWN_CLASSIFIER_ID, IntentFallbackReason.ERROR,
+                        IntentFilterHints.empty()));
+    }
+
+    /**
+     * How a turn is searched: the plan of its intent (none for the legacy turn) and whether the earlier questions of the
+     * conversation go before the message, which a change of intent stops.
+     */
+    private record Route(IntentFilterMapper.RoutingPlan plan, boolean carryContext) {
+        static final Route LEGACY = new Route(null, true);
     }
 
     private void recordContext(StreamChatCommand command, List<ContextFragment> selected, int candidates,

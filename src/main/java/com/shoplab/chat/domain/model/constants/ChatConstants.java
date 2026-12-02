@@ -1,5 +1,7 @@
 package com.shoplab.chat.domain.model.constants;
 
+import java.util.Set;
+
 public final class ChatConstants {
 
     public static final String SOURCES_EVENT = "sources";
@@ -22,9 +24,21 @@ public final class ChatConstants {
     public static final String FEEDBACK_METRIC = "shoplab.chat.feedback";
     public static final String FEEDBACK_PROMOTED_METRIC = "shoplab.chat.feedback.promoted";
     public static final String RATING_TAG = "rating";
+    public static final String INTENT_CLASSIFICATIONS_METRIC = "shoplab.chat.intent.classifications";
+    public static final String INTENT_FILTER_RELAXATIONS_METRIC = "shoplab.chat.intent.filter.relaxations";
+    public static final String INTENT_CLASSIFICATION_DURATION_METRIC = "shoplab.chat.intent.classification.duration";
+    public static final String INTENT_TAG = "intent";
+    public static final String CLASSIFIER_TAG = "classifier";
 
     /** Longest text the knowledge base is searched with when a follow-up adds the previous question. */
     public static final int FOLLOW_UP_QUERY_MAX_CHARACTERS = 2000;
+
+    /** A message of at most this many words that opens as a continuation is a short follow-up (specs/LAB-36). */
+    public static final int SHORT_FOLLOW_UP_MAX_WORDS = 6;
+
+    /** First words, without accents of the opening mark, that continue the previous question ("¿y más baratas?"). */
+    public static final Set<String> FOLLOW_UP_OPENERS = Set.of("y", "e", "tambien", "también", "entonces", "pero",
+            "and", "mas", "más");
 
     public static final String QUERY_PLACEHOLDER = "{query}";
     public static final String CONTEXT_PLACEHOLDER = "{context}";

@@ -1,5 +1,6 @@
 package com.shoplab.chat.application.port.out;
 
+import com.shoplab.chat.domain.model.IntentClassification;
 import com.shoplab.chat.domain.model.PromptMessage;
 import com.shoplab.chat.domain.model.PromptReference;
 import com.shoplab.chat.domain.model.RetrievalTrace;
@@ -58,6 +59,22 @@ public interface TurnTrace {
 
     /** The turn is a courtesy answered without retrieval (LAB-114): there is no search to report. */
     void smallTalkAnswer();
+
+    /**
+     * The intent the turn was routed with, with its confidence, classifier and fallback reason (specs/LAB-36). It is
+     * told before {@link #retrieval}; a courtesy never reports one.
+     */
+    default void intentRouting(IntentClassification classification) {
+        // nothing is recorded
+    }
+
+    /**
+     * The filter of the search that {@link #retrieval} reports next: the origin it read, whether secondary predicates
+     * were active and whether the single relaxation was needed (specs/LAB-36).
+     */
+    default void retrievalFilter(String sourceType, boolean applied, boolean relaxed) {
+        // nothing is recorded
+    }
 
     /**
      * The prompts the turn took, with the version of each (LAB-85). The first one is the main prompt, the one the next

@@ -46,6 +46,16 @@ shoplab:
       farewells: ${SHOPLAB_CHAT_SMALL_TALK_FAREWELLS:}
       acknowledgments: ${SHOPLAB_CHAT_SMALL_TALK_ACKNOWLEDGMENTS:}
       capabilities: ${SHOPLAB_CHAT_SMALL_TALK_CAPABILITIES:}
+    intent-routing:
+      enabled: ${SHOPLAB_CHAT_INTENT_ROUTING_ENABLED:true}
+      confidence-threshold: ${SHOPLAB_CHAT_INTENT_ROUTING_CONFIDENCE_THRESHOLD:0.60}
+      product-similarity-threshold: ${SHOPLAB_CHAT_INTENT_ROUTING_PRODUCT_SIMILARITY_THRESHOLD:0.45}
+      classifier-timeout: ${SHOPLAB_CHAT_INTENT_ROUTING_CLASSIFIER_TIMEOUT:200ms}
+      relax-policy-filters: ${SHOPLAB_CHAT_INTENT_ROUTING_RELAX_POLICY_FILTERS:true}
+      relax-order-filters: ${SHOPLAB_CHAT_INTENT_ROUTING_RELAX_ORDER_FILTERS:true}
+      relax-inferred-product-category: ${SHOPLAB_CHAT_INTENT_ROUTING_RELAX_INFERRED_PRODUCT_CATEGORY:true}
+      relax-explicit-product-filters: ${SHOPLAB_CHAT_INTENT_ROUTING_RELAX_EXPLICIT_PRODUCT_FILTERS:false}
+      order-topics: ${SHOPLAB_CHAT_INTENT_ROUTING_ORDER_TOPICS:shipping,returns,payments,warranty}
     prompts:
       enabled: ${SHOPLAB_CHAT_PROMPTS_ENABLED:false}
       base-url: ${SHOPLAB_CHAT_PROMPTS_BASE_URL:http://localhost:3001}

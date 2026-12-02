@@ -11,6 +11,7 @@ import com.shoplab.chat.domain.model.StreamChatCommand;
 import com.shoplab.chat.domain.model.constants.ChatConstants;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -66,11 +67,50 @@ public class ConversationHistory {
      * the search uses the last real question instead (LAB-114). The turn stays in the history the model receives.
      */
     public String searchText(String message, HistorySelection selection) {
-        List<ConversationTurn> topical = selection.turns().stream()
+        return searchText(message, selection, true);
+    }
+
+    /**
+     * Like {@link #searchText(String, HistorySelection)}, but a turn that changed the intent of the conversation (a
+     * policy question followed by a product search) does not carry the earlier questions: they would pull the new
+     * search towards the old topic (specs/LAB-36).
+     *
+     * @param carryContext whether the earlier questions of the conversation go before the message
+     */
+    public String searchText(String message, HistorySelection selection, boolean carryContext) {
+        if (!carryContext) {
+            return message;
+        }
+        return followUp.compose(message, topicalTurns(selection), properties.effectiveRetrievalTurns(),
+                ChatConstants.FOLLOW_UP_QUERY_MAX_CHARACTERS);
+    }
+
+    /** The last question of the conversation that was not a courtesy, when the history has one. */
+    public Optional<String> lastTopicalQuestion(HistorySelection selection) {
+        List<ConversationTurn> topical = topicalTurns(selection);
+        return topical.isEmpty() ? Optional.empty() : Optional.of(topical.get(topical.size() - 1).question());
+    }
+
+    /**
+     * Whether the message is a short question that only makes sense after the previous one ("¿y más baratas?",
+     * "¿y en stock?"): the conversation has a topical turn, the message is brief and it opens as a continuation.
+     */
+    public boolean isShortFollowUp(String message, HistorySelection selection) {
+        if (message == null || topicalTurns(selection).isEmpty()) {
+            return false;
+        }
+        String[] words = message.strip().split("\\s+");
+        if (words.length == 0 || words.length > ChatConstants.SHORT_FOLLOW_UP_MAX_WORDS) {
+            return false;
+        }
+        String first = words[0].replaceAll("[^\\p{L}]", "").toLowerCase(Locale.ROOT);
+        return ChatConstants.FOLLOW_UP_OPENERS.contains(first);
+    }
+
+    private List<ConversationTurn> topicalTurns(HistorySelection selection) {
+        return selection.turns().stream()
                 .filter(turn -> !smallTalk.isCourtesy(turn.question()))
                 .toList();
-        return followUp.compose(message, topical, properties.effectiveRetrievalTurns(),
-                ChatConstants.FOLLOW_UP_QUERY_MAX_CHARACTERS);
     }
 
     /** Stores the finished turn and emits its public {@code turnId}; completes only once the turn is stored. */
