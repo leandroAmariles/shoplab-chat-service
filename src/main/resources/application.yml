@@ -37,6 +37,14 @@ shoplab:
       max-turns: ${SHOPLAB_CHAT_MEMORY_MAX_TURNS:5}
       max-history-characters: ${SHOPLAB_CHAT_MEMORY_MAX_HISTORY_CHARACTERS:4000}
       retrieval-turns: ${SHOPLAB_CHAT_MEMORY_RETRIEVAL_TURNS:1}
+    query-rewrite:
+      rewrite-enabled: ${SHOPLAB_CHAT_QUERY_REWRITE_ENABLED:false}
+      multi-query-enabled: ${SHOPLAB_CHAT_QUERY_REWRITE_MULTI_QUERY_ENABLED:false}
+      max-queries: ${SHOPLAB_CHAT_QUERY_REWRITE_MAX_QUERIES:3}
+      history-turns: ${SHOPLAB_CHAT_QUERY_REWRITE_HISTORY_TURNS:4}
+      timeout: ${SHOPLAB_CHAT_QUERY_REWRITE_TIMEOUT:2s}
+      rrf-k: ${SHOPLAB_CHAT_QUERY_REWRITE_RRF_K:60}
+      preview-enabled: ${SHOPLAB_CHAT_QUERY_REWRITE_PREVIEW_ENABLED:false}
     feedback:
       base-golden-case-number: ${SHOPLAB_CHAT_FEEDBACK_BASE_GOLDEN_CASE_NUMBER:120}
     small-talk:

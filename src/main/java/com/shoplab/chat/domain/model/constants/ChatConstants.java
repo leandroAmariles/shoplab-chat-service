@@ -32,6 +32,12 @@ public final class ChatConstants {
     public static final String INTENT_CLASSIFICATION_DURATION_METRIC = "shoplab.chat.intent.classification.duration";
     public static final String INTENT_TAG = "intent";
     public static final String CLASSIFIER_TAG = "classifier";
+    public static final String QUERY_REWRITE_DURATION_METRIC = "shoplab.chat.query.rewrite.duration";
+    public static final String QUERY_REWRITE_METRIC = "shoplab.chat.query.rewrite";
+    public static final String QUERY_REWRITE_QUERIES_METRIC = "shoplab.chat.query.rewrite.queries";
+    public static final String MULTI_QUERY_BEFORE_DEDUP_METRIC = "shoplab.chat.multiquery.candidates.before";
+    public static final String MULTI_QUERY_AFTER_DEDUP_METRIC = "shoplab.chat.multiquery.candidates.after";
+    public static final String MULTI_QUERY_PARTIAL_FAILURES_METRIC = "shoplab.chat.multiquery.partial.failures";
 
     /** Longest text the knowledge base is searched with when a follow-up adds the previous question. */
     public static final int FOLLOW_UP_QUERY_MAX_CHARACTERS = 2000;

@@ -7,6 +7,7 @@ import com.shoplab.chat.domain.model.enums.ContextOutcome;
 import com.shoplab.chat.domain.model.enums.FeedbackRating;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
 import com.shoplab.chat.domain.model.enums.QueryIntent;
+import com.shoplab.chat.domain.model.enums.QueryRewriteFallbackReason;
 import com.shoplab.chat.domain.model.enums.SearchMode;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import java.time.Duration;
@@ -62,6 +63,17 @@ public interface ChatMetricsPort {
 
     /** A negative feedback turn was promoted to a golden dataset case. */
     default void recordFeedbackPromoted() {
+        // optional in test doubles
+    }
+
+    /** Records query rewriting / multi-query preparation latency, query count, and any fallback (specs/LAB-37). */
+    default void recordQueryRewrite(Duration elapsed, boolean rewritten, boolean multiQueryUsed, int queryCount,
+            QueryRewriteFallbackReason fallbackReason) {
+        // optional in test doubles
+    }
+
+    /** Records candidate counts before and after deduplication and any partial query failures (specs/LAB-37). */
+    default void recordMultiQueryFusion(int beforeDedup, int afterDedup, int failedQueries) {
         // optional in test doubles
     }
 }

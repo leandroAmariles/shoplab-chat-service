@@ -10,6 +10,7 @@ import com.shoplab.chat.domain.model.enums.FeedbackRating;
 import com.shoplab.chat.domain.model.enums.IntentFallbackReason;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
 import com.shoplab.chat.domain.model.enums.QueryIntent;
+import com.shoplab.chat.domain.model.enums.QueryRewriteFallbackReason;
 import com.shoplab.chat.domain.model.enums.SearchMode;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import io.micrometer.core.instrument.Counter;
@@ -177,5 +178,46 @@ public class MicrometerChatMetrics implements ChatMetricsPort {
                 .description("Negative feedback answers promoted to golden dataset cases")
                 .register(registry)
                 .increment();
+    }
+
+    @Override
+    public void recordQueryRewrite(Duration elapsed, boolean rewritten, boolean multiQueryUsed, int queryCount,
+            QueryRewriteFallbackReason fallbackReason) {
+        String outcome = fallbackReason == null
+                ? (rewritten ? "rewritten" : (multiQueryUsed ? "expanded" : "unchanged"))
+                : "fallback_" + fallbackReason.name().toLowerCase(Locale.ROOT);
+        Timer.builder(ChatConstants.QUERY_REWRITE_DURATION_METRIC)
+                .description("Duration of query rewriting and multi-query expansion")
+                .tag(ChatConstants.OUTCOME_TAG, outcome)
+                .publishPercentileHistogram()
+                .register(registry)
+                .record(elapsed);
+        Counter.builder(ChatConstants.QUERY_REWRITE_METRIC)
+                .description("Query rewrite executions by outcome")
+                .tag(ChatConstants.OUTCOME_TAG, outcome)
+                .register(registry)
+                .increment();
+        DistributionSummary.builder(ChatConstants.QUERY_REWRITE_QUERIES_METRIC)
+                .description("Number of queries executed per turn after rewriting/expansion")
+                .register(registry)
+                .record(queryCount);
+    }
+
+    @Override
+    public void recordMultiQueryFusion(int beforeDedup, int afterDedup, int failedQueries) {
+        DistributionSummary.builder(ChatConstants.MULTI_QUERY_BEFORE_DEDUP_METRIC)
+                .description("Candidate fragments retrieved across multi-query calls before deduplication")
+                .register(registry)
+                .record(beforeDedup);
+        DistributionSummary.builder(ChatConstants.MULTI_QUERY_AFTER_DEDUP_METRIC)
+                .description("Candidate fragments after deduplication and RRF fusion")
+                .register(registry)
+                .record(afterDedup);
+        if (failedQueries > 0) {
+            Counter.builder(ChatConstants.MULTI_QUERY_PARTIAL_FAILURES_METRIC)
+                    .description("Individual query failures inside multi-query turns where at least one query succeeded")
+                    .register(registry)
+                    .increment(failedQueries);
+        }
     }
 }
