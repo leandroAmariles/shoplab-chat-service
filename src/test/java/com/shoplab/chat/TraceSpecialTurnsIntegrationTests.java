@@ -15,6 +15,7 @@ import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.application.port.out.ChatTracePort;
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
+import com.shoplab.chat.support.KnowledgeContexts;
 import com.shoplab.chat.domain.exception.KnowledgeRetrievalException;
 import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.infrastructure.out.tracing.DerivedTraceIdGenerator;
@@ -212,7 +213,7 @@ class TraceSpecialTurnsIntegrationTests {
         @Bean
         @Primary
         KnowledgeContextPort controlledKnowledgeContext() {
-            return (question, limit) -> Mono.defer(CONTEXT::get);
+            return KnowledgeContexts.answering((question, limit) -> Mono.defer(CONTEXT::get));
         }
     }
 

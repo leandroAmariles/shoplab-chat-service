@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
+import com.shoplab.chat.support.KnowledgeContexts;
 import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.constants.ChatConstants;
 import com.shoplab.chat.support.PostgresTest;
@@ -39,9 +40,9 @@ class ChatSmallTalkRoutingIntegrationTests {
         @Bean
         @Primary
         KnowledgeContextPort shippingKnowledge() {
-            return (question, limit) -> Mono.just(question.contains("envío")
+            return KnowledgeContexts.answering((question, limit) -> Mono.just(question.contains("envío")
                     ? List.of(new ContextFragment("shipping.md", "Envíos", "Plazos", 0, "Tarda 3 días.", 0.9))
-                    : List.of());
+                    : List.of()));
         }
     }
 

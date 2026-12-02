@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
+import com.shoplab.chat.support.KnowledgeContexts;
 import com.shoplab.chat.domain.exception.KnowledgeRetrievalException;
 import com.shoplab.chat.support.PostgresTest;
 import org.junit.jupiter.api.Test;
@@ -36,8 +37,8 @@ class ChatSmallTalkIntegrationTests {
         @Bean
         @Primary
         KnowledgeContextPort downKnowledgeContext() {
-            return (question, limit) -> Mono.error(new KnowledgeRetrievalException(
-                    new IllegalStateException("embeddings down")));
+            return KnowledgeContexts.answering((question, limit) -> Mono.error(new KnowledgeRetrievalException(
+                    new IllegalStateException("embeddings down"))));
         }
     }
 
