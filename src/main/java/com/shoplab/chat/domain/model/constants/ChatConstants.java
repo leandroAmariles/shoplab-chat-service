@@ -21,6 +21,9 @@ public final class ChatConstants {
     public static final String OPERATION_TAG = "operation";
     public static final String TURNS_METRIC = "shoplab.chat.turns";
     public static final String KIND_TAG = "kind";
+    public static final String RETRIEVAL_SEARCH_METRIC = "shoplab.chat.retrieval.search";
+    public static final String MODE_TAG = "mode";
+    public static final String DEGRADED_TAG = "degraded";
     public static final String FEEDBACK_METRIC = "shoplab.chat.feedback";
     public static final String FEEDBACK_PROMOTED_METRIC = "shoplab.chat.feedback.promoted";
     public static final String RATING_TAG = "rating";

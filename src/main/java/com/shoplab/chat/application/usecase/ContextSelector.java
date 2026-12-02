@@ -1,6 +1,7 @@
 package com.shoplab.chat.application.usecase;
 
 import com.shoplab.chat.domain.model.ContextFragment;
+import com.shoplab.chat.domain.model.RetrievedContext;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,15 @@ import org.springframework.stereotype.Component;
 public class ContextSelector {
 
     private static final Logger LOG = LoggerFactory.getLogger(ContextSelector.class);
+
+    /**
+     * The fragments of a search that may have lost one of its two branches (specs/LAB-35). When the embedding model
+     * was unavailable the fragments carry no similarity ({@code 0.0}), so the threshold, which only means something
+     * for a cosine, is not applied: the search already returned the best {@code topK} by shared terms.
+     */
+    public List<ContextFragment> select(RetrievedContext context, double threshold, int maxCharacters) {
+        return select(context.fragments(), context.degraded() ? 0 : threshold, maxCharacters);
+    }
 
     /**
      * @param candidates    fragments from the search, closest first

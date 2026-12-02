@@ -18,6 +18,7 @@ import com.shoplab.chat.domain.model.TokenUsage;
 import com.shoplab.chat.domain.model.ToolCallTrace;
 import com.shoplab.chat.domain.model.constants.TracingConstants;
 import com.shoplab.chat.domain.model.enums.FailureStage;
+import com.shoplab.chat.domain.model.enums.SearchMode;
 import com.shoplab.chat.domain.model.enums.TurnResult;
 import com.shoplab.chat.shared.exception.HelpdeskException;
 import io.opentelemetry.api.trace.Span;
@@ -155,6 +156,10 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
         private volatile String filterSourceType;
         private volatile boolean filterApplied;
         private volatile boolean filterRelaxed;
+        private volatile SearchMode searchMode;
+        private volatile boolean searchDegraded;
+        private volatile int vectorCandidates;
+        private volatile int lexicalCandidates;
         private volatile String failureCode;
         private volatile FailureStage failedStage;
         private volatile Generation generation;
@@ -261,6 +266,16 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
                     span.setAttribute(LangfuseAttributes.observationMetadata("filter_relaxed"),
                             String.valueOf(filterRelaxed));
                 }
+                if (searchMode == SearchMode.HYBRID) {
+                    span.setAttribute(LangfuseAttributes.observationMetadata("retrieval_mode"),
+                            searchMode.reportValue());
+                    span.setAttribute(LangfuseAttributes.observationMetadata("retrieval_degraded"),
+                            String.valueOf(searchDegraded));
+                    span.setAttribute(LangfuseAttributes.observationMetadata("retrieval_vector_candidates"),
+                            String.valueOf(vectorCandidates));
+                    span.setAttribute(LangfuseAttributes.observationMetadata("retrieval_lexical_candidates"),
+                            String.valueOf(lexicalCandidates));
+                }
                 retrieval.delivered().stream().mapToDouble(ContextFragment::score).max()
                         .ifPresent(best -> span.setAttribute(LangfuseAttributes.observationMetadata("best_score"),
                                 String.valueOf(best)));
@@ -290,6 +305,14 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
                 root.setAttribute(LangfuseAttributes.traceMetadata("intent_fallback"),
                         classification.fallbackReason().name().toLowerCase(Locale.ROOT));
             });
+        }
+
+        @Override
+        public void retrievalMode(SearchMode mode, boolean degraded, int vector, int lexical) {
+            searchMode = mode;
+            searchDegraded = degraded;
+            vectorCandidates = vector;
+            lexicalCandidates = lexical;
         }
 
         @Override

@@ -7,6 +7,7 @@ import com.shoplab.chat.domain.model.enums.ContextOutcome;
 import com.shoplab.chat.domain.model.enums.FeedbackRating;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
 import com.shoplab.chat.domain.model.enums.QueryIntent;
+import com.shoplab.chat.domain.model.enums.SearchMode;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import java.time.Duration;
 
@@ -46,6 +47,11 @@ public interface ChatMetricsPort {
 
     /** Time to classify the intent of a turn; {@code intent} is {@code null} when the turn fell back. */
     default void recordIntentClassificationDuration(QueryIntent intent, Duration elapsed) {
+        // optional in test doubles
+    }
+
+    /** A search for context finished; {@code degraded} is only ever true in {@code HYBRID} mode (specs/LAB-35). */
+    default void recordRetrievalSearch(SearchMode mode, boolean degraded) {
         // optional in test doubles
     }
 
