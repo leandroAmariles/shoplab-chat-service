@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.2.0...v0.3.0) (2026-12-02)
+
+
+### Features
+
+* **chat:** [LAB-35] request the hybrid search by configuration ([#9](https://github.com/leandroAmariles/shoplab-chat-service/issues/9)) ([490a6e6](https://github.com/leandroAmariles/shoplab-chat-service/commit/490a6e60b04d6ea0682596e75d5f91b812db52cf))
+
 ## [0.2.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.1.0...v0.2.0) (2026-12-02)
 
 
