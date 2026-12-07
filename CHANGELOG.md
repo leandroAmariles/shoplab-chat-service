@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.0...v0.4.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **chat:** [LAB-155] drop the Optional component of the query plan ([#16](https://github.com/leandroAmariles/shoplab-chat-service/issues/16)) ([92ff602](https://github.com/leandroAmariles/shoplab-chat-service/commit/92ff602088ca787300ef7152fa62e4d7848a82fa))
+
 ## [0.4.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.3.0...v0.4.0) (2026-12-02)
 
 
