@@ -75,7 +75,7 @@ class PromptWarningAndMetricsTests {
             catalog.refreshAll().block(Duration.ofSeconds(5));
         }
 
-        assertThat(warnings()).hasSize(4);
+        assertThat(warnings()).hasSize(PromptName.values().length);
         assertThat(warnings()).allSatisfy(message -> assertThat(message)
                 .contains("reason=failed", "http-503").doesNotContain(LangfuseStubs.SECRET_KEY));
         assertThat(warnings()).anySatisfy(message -> assertThat(message).contains("prompt=chat-system"));
@@ -103,7 +103,7 @@ class PromptWarningAndMetricsTests {
 
         catalog.refreshAll().block(Duration.ofSeconds(5));
 
-        assertThat(warnings()).hasSize(4);
+        assertThat(warnings()).hasSize(PromptName.values().length);
         assertThat(warnings()).anySatisfy(message -> assertThat(message).contains("chat-system", "reason=blank"));
         assertThat(warnings()).anySatisfy(message -> assertThat(message)
                 .contains("chat-small-talk", "reason=missing-placeholder"));

@@ -35,7 +35,7 @@ class GatewayQueryRewriterAdapterTest {
     void setUp() {
         adapter = new GatewayQueryRewriterAdapter(
                 chatModel,
-                new GatewayProperties("chat", Duration.ofSeconds(10)));
+                new GatewayProperties("chat", Duration.ofSeconds(10), null));
     }
 
     @Test

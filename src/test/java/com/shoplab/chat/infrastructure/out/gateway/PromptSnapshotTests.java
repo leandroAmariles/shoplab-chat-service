@@ -91,6 +91,8 @@ class PromptSnapshotTests {
                 case SMALL_TALK -> "Cortesía v" + version + " temas: {topics}";
                 case CONTEXT -> "Contexto v" + version + ": {context} || {query}";
                 case EMPTY_CONTEXT -> "Sin contexto v" + version + ": {query}";
+                case CHAT_SYSTEM_PRODUCTS -> "Sistema de productos v" + version;
+                case CONTEXT_PRODUCTS -> "Productos v" + version + ": {context} || {query}";
             };
             return new ResolvedPrompt(text, PromptReference.langfuse(name, version));
         }

@@ -1,9 +1,11 @@
 package com.shoplab.chat.domain.model;
 
+import com.shoplab.chat.domain.model.constants.ChatConstants;
+
 /**
  * A piece of the knowledge base handed to the model as context for one answer.
  *
- * @param source   file name of the document it comes from
+ * @param source   file name of the document it comes from, or {@code catalog:<origin>} for a product
  * @param title    readable title of that document
  * @param section  path of headings that contains it, empty when there is none
  * @param position position of the chunk in the document
@@ -25,5 +27,10 @@ public record ContextFragment(String source, String title, String section, int p
         if (text == null || text.isBlank()) {
             throw new IllegalArgumentException("A context fragment needs text");
         }
+    }
+
+    /** Whether it describes a product of the catalog. */
+    public boolean isCatalogProduct() {
+        return source.startsWith(ChatConstants.CATALOG_SOURCE_PREFIX);
     }
 }

@@ -63,12 +63,13 @@ class CachedPromptCatalogTests {
     }
 
     @Test
-    void loadsTheFourPromptsInOneRefreshAndServesThemWithTheirVersion() {
+    void loadsEveryPromptInOneRefreshAndServesItWithItsVersion() {
         LangfuseStubs.allValid(langfuse, 3);
 
         Map<PromptName, RefreshOutcome> outcomes = refreshAll();
 
-        assertThat(outcomes).hasSize(4).containsValue(RefreshOutcome.UPDATED).doesNotContainValue(RefreshOutcome.FAILED);
+        assertThat(outcomes).hasSize(PromptName.values().length).containsValue(RefreshOutcome.UPDATED)
+                .doesNotContainValue(RefreshOutcome.FAILED);
         ResolvedPrompt system = catalog.current(PromptName.CHAT_SYSTEM);
         assertThat(system.text()).isEqualTo(LangfuseStubs.systemText(3));
         assertThat(system.reference().isDefault()).isFalse();
@@ -121,7 +122,9 @@ class CachedPromptCatalogTests {
                 PromptName.CHAT_SYSTEM, "   ",
                 PromptName.SMALL_TALK, "Saluda sin el marcador de los temas",
                 PromptName.CONTEXT, "{context} {query} {cliente}",
-                PromptName.EMPTY_CONTEXT, "x".repeat(MAX_CHARACTERS + 1) + " {query}");
+                PromptName.EMPTY_CONTEXT, "x".repeat(MAX_CHARACTERS + 1) + " {query}",
+                PromptName.CHAT_SYSTEM_PRODUCTS, "   ",
+                PromptName.CONTEXT_PRODUCTS, "{context} {query} {cliente}");
         langfuse.resetAll();
         bad.forEach((name, text) -> LangfuseStubs.text(langfuse, name, "label", "production", 9, text));
 
