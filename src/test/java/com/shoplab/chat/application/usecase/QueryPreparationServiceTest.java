@@ -62,7 +62,7 @@ class QueryPreparationServiceTest {
                     assertThat(plan.queries()).containsExactly("¿Cuál es el horario?");
                     assertThat(plan.rewritten()).isFalse();
                     assertThat(plan.multiQueryUsed()).isFalse();
-                    assertThat(plan.fallbackReason()).isEmpty();
+                    assertThat(plan.fallbackReason()).isNull();
                 })
                 .verifyComplete();
 
@@ -138,7 +138,7 @@ class QueryPreparationServiceTest {
                     assertThat(plan.standaloneQuery()).isEqualTo("¿Envío?\n¿y si es internacional?");
                     assertThat(plan.queries()).containsExactly("¿Envío?\n¿y si es internacional?");
                     assertThat(plan.rewritten()).isFalse();
-                    assertThat(plan.fallbackReason()).contains(QueryRewriteFallbackReason.TIMEOUT);
+                    assertThat(plan.fallbackReason()).isEqualTo(QueryRewriteFallbackReason.TIMEOUT);
                 })
                 .verifyComplete();
 
@@ -157,7 +157,7 @@ class QueryPreparationServiceTest {
 
         StepVerifier.create(service.prepare("¿y si es internacional?", history))
                 .assertNext(plan -> {
-                    assertThat(plan.fallbackReason()).contains(QueryRewriteFallbackReason.INVALID_OUTPUT);
+                    assertThat(plan.fallbackReason()).isEqualTo(QueryRewriteFallbackReason.INVALID_OUTPUT);
                     assertThat(plan.queries()).containsExactly("¿Envío?\n¿y si es internacional?");
                 })
                 .verifyComplete();
@@ -177,7 +177,7 @@ class QueryPreparationServiceTest {
 
         StepVerifier.create(service.prepare("¿horario?", List.of()))
                 .assertNext(plan -> assertThat(plan.fallbackReason())
-                        .contains(QueryRewriteFallbackReason.INVALID_OUTPUT))
+                        .isEqualTo(QueryRewriteFallbackReason.INVALID_OUTPUT))
                 .verifyComplete();
     }
 }

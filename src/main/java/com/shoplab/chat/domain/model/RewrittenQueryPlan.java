@@ -2,7 +2,7 @@ package com.shoplab.chat.domain.model;
 
 import com.shoplab.chat.domain.model.enums.QueryRewriteFallbackReason;
 import java.util.List;
-import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Prepared search plan for a single chat turn (specs/LAB-37).
@@ -12,7 +12,8 @@ import java.util.Optional;
  * @param queries         ordered, normalized, deduplicated queries to execute (1..maxQueries)
  * @param rewritten       true when LLM rewriting changed the base query
  * @param multiQueryUsed  true when more than one query is executed
- * @param fallbackReason  present when LLM rewrite/expansion fell back to deterministic query
+ * @param fallbackReason  why the LLM rewrite/expansion fell back to the deterministic query; {@code null} if it
+ *                        did not
  */
 public record RewrittenQueryPlan(
         String originalMessage,
@@ -20,7 +21,7 @@ public record RewrittenQueryPlan(
         List<String> queries,
         boolean rewritten,
         boolean multiQueryUsed,
-        Optional<QueryRewriteFallbackReason> fallbackReason) {
+        @Nullable QueryRewriteFallbackReason fallbackReason) {
 
     public RewrittenQueryPlan {
         if (originalMessage == null || originalMessage.isBlank()) {
@@ -33,11 +34,10 @@ public record RewrittenQueryPlan(
             throw new IllegalArgumentException("queries must not be empty");
         }
         queries = List.copyOf(queries);
-        fallbackReason = fallbackReason == null ? Optional.empty() : fallbackReason;
     }
 
     public static RewrittenQueryPlan single(String originalMessage, String query,
-            Optional<QueryRewriteFallbackReason> fallbackReason) {
+            @Nullable QueryRewriteFallbackReason fallbackReason) {
         return new RewrittenQueryPlan(originalMessage, query, List.of(query), false, false, fallbackReason);
     }
 }

@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
@@ -60,7 +59,7 @@ public class QueryPreparationService {
 
         if (!rewriteWithHistory && !expandMultiQuery) {
             String deterministic = deterministicFallback(message, safeHistory);
-            return Mono.just(RewrittenQueryPlan.single(message, deterministic, Optional.empty()));
+            return Mono.just(RewrittenQueryPlan.single(message, deterministic, null));
         }
 
         List<ConversationTurn> window = sliceHistory(safeHistory, properties.historyTurns());
@@ -85,7 +84,7 @@ public class QueryPreparationService {
                     LOG.warn("Query rewrite fallback applied: reason={}, historyTurns={}, messageLength={}",
                             reason, window.size(), message.length());
                     String deterministic = deterministicFallback(message, safeHistory);
-                    return Mono.just(RewrittenQueryPlan.single(message, deterministic, Optional.of(reason)));
+                    return Mono.just(RewrittenQueryPlan.single(message, deterministic, reason));
                 });
     }
 
@@ -116,7 +115,7 @@ public class QueryPreparationService {
                 queries,
                 rewritten,
                 queries.size() > 1,
-                Optional.empty());
+                null);
     }
 
     private String deterministicFallback(String message, List<ConversationTurn> history) {
