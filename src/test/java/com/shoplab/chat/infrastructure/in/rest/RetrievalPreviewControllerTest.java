@@ -12,10 +12,10 @@ import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.RetrievedContext;
 import com.shoplab.chat.domain.model.RewrittenQueryPlan;
 import com.shoplab.chat.domain.model.enums.NoContextMode;
+import com.shoplab.chat.domain.model.enums.QueryRewriteFallbackReason;
 import com.shoplab.chat.domain.model.enums.SearchMode;
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -62,7 +62,7 @@ class RetrievalPreviewControllerTest {
                         List.of("¿Cuánto tarda el envío internacional?", "envíos al exterior plazos"),
                         true,
                         true,
-                        Optional.empty())));
+                        null)));
         ContextFragment hit = new ContextFragment("envios.md", "Envíos", "Internacional", 1, "10 días.", 0.88);
         when(knowledgeContext.retrieveContext(any(), eq(5), any(), eq(SearchMode.HYBRID)))
                 .thenReturn(Mono.just(RetrievedContext.vector(List.of(hit))));
@@ -83,7 +83,28 @@ class RetrievalPreviewControllerTest {
                 .expectBody()
                 .jsonPath("$.standaloneQuery").isEqualTo("¿Cuánto tarda el envío internacional?")
                 .jsonPath("$.rewritten").isEqualTo(true)
+                .jsonPath("$.fallbackReason").isEmpty()
                 .jsonPath("$.queries.length()").isEqualTo(2)
                 .jsonPath("$.hits[0].source").isEqualTo("envios.md");
+    }
+
+    @Test
+    void namesTheFallbackReasonWhenTheRewriteFellBack() {
+        when(queryPreparation.prepare(eq("¿horario?"), any()))
+                .thenReturn(Mono.just(RewrittenQueryPlan.single(
+                        "¿horario?", "¿horario?", QueryRewriteFallbackReason.TIMEOUT)));
+        when(knowledgeContext.retrieveContext(any(), eq(4), any(), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of())));
+
+        webTestClient.post()
+                .uri("/api/v1/chat/retrieval-preview")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""
+                        {"question": "¿horario?"}
+                        """)
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.fallbackReason").isEqualTo("TIMEOUT");
     }
 }

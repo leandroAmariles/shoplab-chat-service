@@ -347,7 +347,7 @@ public class StreamChatUseCase implements StreamChatServicePort {
                         || Boolean.TRUE.equals(queryRewriteProperties.multiQueryEnabled()));
         if (!enabled) {
             String searchText = history.searchText(command.message(), selection, route.carryContext());
-            return Mono.just(RewrittenQueryPlan.single(command.message(), searchText, Optional.empty()));
+            return Mono.just(RewrittenQueryPlan.single(command.message(), searchText, null));
         }
         List<ConversationTurn> turns = route.carryContext() ? selection.turns() : List.of();
         return queryPreparation.prepare(command.message(), turns);

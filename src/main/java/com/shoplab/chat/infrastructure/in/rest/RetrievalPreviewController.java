@@ -71,7 +71,7 @@ public class RetrievalPreviewController {
                                     plan.standaloneQuery(),
                                     plan.queries(),
                                     plan.rewritten(),
-                                    plan.fallbackReason().map(Enum::name).orElse(null),
+                                    plan.fallbackReason() == null ? null : plan.fallbackReason().name(),
                                     hits);
                         }));
     }
