@@ -24,7 +24,7 @@ class MlServiceContractTests {
     @BeforeAll
     @SuppressWarnings("unchecked")
     static void load() throws IOException {
-        try (InputStream stream = MlServiceContractTests.class.getResourceAsStream("/contracts/ml/ml-api.yaml")) {
+        try (InputStream stream = MlServiceContractTests.class.getResourceAsStream("/ml/ml-api.yaml")) {
             assertThat(stream).as("the pinned ml-api.yaml").isNotNull();
             contract = new Yaml().load(stream);
         }

@@ -1,5 +1,7 @@
 package com.shoplab.chat.application.port.out;
 
+import java.io.Serial;
+
 /**
  * Why a remote intent classifier could not give a usable answer (specs/LAB-121). The turn never fails because of it:
  * it is searched without an intent filter. The message names the kind and never carries the customer's text or the body
@@ -7,6 +9,7 @@ package com.shoplab.chat.application.port.out;
  */
 public class IntentClassifierException extends RuntimeException {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
     /** The closed set of failures, which is also the vocabulary of the metric and the log. */

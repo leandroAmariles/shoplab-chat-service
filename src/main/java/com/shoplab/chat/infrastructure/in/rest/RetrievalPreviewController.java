@@ -94,7 +94,8 @@ public class RetrievalPreviewController {
                 : intentRouter.route(variant.get(), request.question(), previousQuestion).map(Optional::of);
         return routed.flatMap(route -> queryPreparation.prepare(request.question(), turns)
                 .flatMap(plan -> search(plan, depth, mode, route.map(r -> r.plan().initialFilter()).orElse(null))
-                        .flatMap(first -> relaxIfEmpty(first, plan, depth, mode, route))
+                        .flatMap(first -> relaxIfEmpty(first, plan, depth, mode,
+                                route.map(r -> r.plan().relaxedFilter()).orElse(null)))
                         .flatMap(searched -> (rerank
                                 ? candidateReranker.rerank(request.question(), searched.fragments(), limit)
                                 : Mono.just(new RerankOutcome(searched.fragments(), null, 0, Duration.ZERO)))
@@ -115,8 +116,7 @@ public class RetrievalPreviewController {
 
     /** As in a turn: an empty search with a relaxed filter in the plan is repeated once with it, never more. */
     private Mono<Searched> relaxIfEmpty(List<ContextFragment> first, RewrittenQueryPlan plan, int depth,
-            SearchMode mode, Optional<PreviewRoute> route) {
-        RetrievalFilterCriteria relaxed = route.map(r -> r.plan().relaxedFilter()).orElse(null);
+            SearchMode mode, RetrievalFilterCriteria relaxed) {
         if (!first.isEmpty() || relaxed == null) {
             return Mono.just(new Searched(first, false));
         }
