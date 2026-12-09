@@ -319,6 +319,14 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
                         classification.classifierId());
                 root.setAttribute(LangfuseAttributes.traceMetadata("intent_fallback"),
                         classification.fallbackReason().name().toLowerCase(Locale.ROOT));
+                if (classification.modelVersion() != null) {
+                    root.setAttribute(LangfuseAttributes.traceMetadata("intent_model_version"),
+                            classification.modelVersion());
+                }
+                if (classification.predictedClass() != null) {
+                    root.setAttribute(LangfuseAttributes.traceMetadata("intent_predicted"),
+                            classification.predictedClass().externalValue());
+                }
             });
         }
 

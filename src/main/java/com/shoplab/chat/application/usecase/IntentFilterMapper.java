@@ -31,16 +31,12 @@ public class IntentFilterMapper {
                     defaultSimilarityThreshold, disabled, false);
         }
         if (classification == null || classification.isFallback()
-                || classification.confidence() < properties.confidenceThreshold()) {
-            IntentFallbackReason reason = classification == null
-                    ? IntentFallbackReason.ERROR
-                    : classification.isFallback()
-                            ? classification.fallbackReason()
-                            : IntentFallbackReason.LOW_CONFIDENCE;
-            String classifierId = classification == null ? "unknown" : classification.classifierId();
-            double confidence = classification == null ? 0.0 : classification.confidence();
-            IntentClassification fallback = new IntentClassification(
-                    QueryIntent.POLICY, confidence, classifierId, reason, IntentFilterHints.empty());
+                || classification.confidence() < properties.effectiveConfidenceThreshold()) {
+            IntentClassification fallback = classification == null
+                    ? new IntentClassification(QueryIntent.POLICY, 0.0, "unknown", IntentFallbackReason.ERROR,
+                            IntentFilterHints.empty())
+                    : classification.asFallback(classification.isFallback()
+                            ? classification.fallbackReason() : IntentFallbackReason.LOW_CONFIDENCE);
             return new RoutingPlan(RetrievalFilterCriteria.defaultKnowledge(), null,
                     defaultSimilarityThreshold, fallback, false);
         }

@@ -49,6 +49,20 @@ public interface ChatMetricsPort {
 
     /** Time to classify the intent of a turn; {@code intent} is {@code null} when the turn fell back. */
     default void recordIntentClassificationDuration(QueryIntent intent, Duration elapsed) {
+        recordIntentClassificationDuration(intent, elapsed, "unknown");
+    }
+
+    /** The same time, by the classifier that gave the answer (specs/LAB-121). */
+    default void recordIntentClassificationDuration(QueryIntent intent, Duration elapsed, String classifier) {
+        // optional in test doubles
+    }
+
+    /**
+     * A call to the remote intent classifier finished (specs/LAB-121): {@code result} is {@code ok} or the closed kind
+     * of the failure ({@code timeout}, {@code not_ready}, {@code rejected}, {@code server_error},
+     * {@code invalid_response}, {@code error}). Never text.
+     */
+    default void recordIntentClassifierCall(String result) {
         // optional in test doubles
     }
 

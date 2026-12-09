@@ -4,6 +4,7 @@ import com.shoplab.chat.application.port.in.StreamChatServicePort;
 import com.shoplab.chat.application.port.out.ChatMetricsPort;
 import com.shoplab.chat.application.port.out.ChatModelPort;
 import com.shoplab.chat.application.port.out.ChatTracePort;
+import com.shoplab.chat.application.port.out.IntentClassifierException;
 import com.shoplab.chat.application.port.out.IntentClassifierPort;
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
 import com.shoplab.chat.application.port.out.TurnTrace;
@@ -39,6 +40,7 @@ import com.shoplab.chat.domain.model.enums.ContextOutcome;
 import com.shoplab.chat.domain.model.constants.GatewayConstants;
 import com.shoplab.chat.domain.model.constants.IntentRoutingConstants;
 import com.shoplab.chat.domain.model.constants.PromptConstants;
+import com.shoplab.chat.domain.model.enums.ClassifierProvider;
 import com.shoplab.chat.domain.model.enums.IntentFallbackReason;
 import com.shoplab.chat.domain.model.enums.NoContextMode;
 import com.shoplab.chat.domain.model.enums.QueryIntent;
@@ -526,6 +528,12 @@ public class StreamChatUseCase implements StreamChatServicePort {
         }
         long startedAt = System.nanoTime();
         boolean shortFollowUp = history.isShortFollowUp(command.message(), selection);
+        if (intentClassifier.resolvesPreviousIntent()) {
+            return classifyWithPrevious(new IntentClassificationRequest(command.message(), null, shortFollowUp,
+                    history.lastTopicalQuestion(selection).orElse(null)))
+                    .map(classification -> finishRoute(intentMapper.map(classification, defaultThreshold),
+                            classification.previousIntent(), elapsedSince(startedAt), trace));
+        }
         return previousIntent(selection)
                 .flatMap(previous -> classify(new IntentClassificationRequest(command.message(),
                         previous.orElse(null), shortFollowUp))
@@ -533,12 +541,23 @@ public class StreamChatUseCase implements StreamChatServicePort {
                                 previous.orElse(null), elapsedSince(startedAt), trace)));
     }
 
+    /**
+     * The intent of the message and of the question before it, asked in one call: a classifier that costs a network
+     * trip answers both together (specs/LAB-121, research R2). The wait and the failures are handled as in {@link
+     * #classify}.
+     */
+    private Mono<IntentClassification> classifyWithPrevious(IntentClassificationRequest request) {
+        return guarded(Mono.defer(() -> intentClassifier.classifyAll(List.of(request)))
+                .map(results -> results.get(0)));
+    }
+
     private Route finishRoute(IntentFilterMapper.RoutingPlan plan, QueryIntent previous, Duration elapsed,
             TurnTrace trace) {
         IntentClassification effective = plan.effectiveClassification();
         metrics.recordIntentClassification(effective);
         if (routing.enabled()) {
-            metrics.recordIntentClassificationDuration(effective.isFallback() ? null : effective.intent(), elapsed);
+            metrics.recordIntentClassificationDuration(effective.isFallback() ? null : effective.intent(), elapsed,
+                    effective.classifierId());
         }
         trace.intentRouting(effective);
         boolean intentChanged = !effective.isFallback() && previous != null && previous != effective.intent();
@@ -553,26 +572,50 @@ public class StreamChatUseCase implements StreamChatServicePort {
         return history.lastTopicalQuestion(selection)
                 .map(question -> classify(new IntentClassificationRequest(question, null, false))
                         .map(classification -> classification.isFallback()
-                                || classification.confidence() < routing.confidenceThreshold()
+                                || classification.confidence() < routing.effectiveConfidenceThreshold()
                                 ? Optional.<QueryIntent>empty() : Optional.of(classification.intent())))
                 .orElseGet(() -> Mono.just(Optional.empty()));
     }
 
     /** The classification, or the fallback that routes to the knowledge base when the classifier fails or is slow. */
     private Mono<IntentClassification> classify(IntentClassificationRequest request) {
-        return Mono.defer(() -> intentClassifier.classify(request))
+        return guarded(Mono.defer(() -> intentClassifier.classify(request)));
+    }
+
+    /** The call under the classifier timeout, with every failure turned into the fallback of the knowledge search. */
+    private Mono<IntentClassification> guarded(Mono<IntentClassification> call) {
+        boolean remote = routing.classifier() == ClassifierProvider.MODEL;
+        return call
                 .timeout(routing.classifierTimeout())
+                .doOnSuccess(classification -> recordCall(remote, classification == null ? "error" : "ok"))
                 .onErrorResume(error -> {
                     IntentFallbackReason reason = error instanceof TimeoutException
                             ? IntentFallbackReason.TIMEOUT : IntentFallbackReason.ERROR;
-                    LOG.warn("The intent classifier failed, routing to the knowledge base: reason={}, error={}",
-                            reason, error.getClass().getSimpleName());
+                    String kind = error instanceof IntentClassifierException failure
+                            ? failure.kind().tagValue() : error.getClass().getSimpleName();
+                    LOG.warn("The intent classifier failed, routing to the knowledge base: reason={}, kind={}",
+                            reason, kind);
+                    recordCall(remote, resultOf(error));
                     return Mono.just(new IntentClassification(QueryIntent.POLICY, 0.0,
                             IntentRoutingConstants.UNKNOWN_CLASSIFIER_ID, reason, IntentFilterHints.empty()));
                 })
                 .defaultIfEmpty(new IntentClassification(QueryIntent.POLICY, 0.0,
                         IntentRoutingConstants.UNKNOWN_CLASSIFIER_ID, IntentFallbackReason.ERROR,
                         IntentFilterHints.empty()));
+    }
+
+    private void recordCall(boolean remote, String result) {
+        if (remote) {
+            metrics.recordIntentClassifierCall(result);
+        }
+    }
+
+    /** The closed vocabulary of the call counter: the kind of the failure, {@code timeout}, or {@code error}. */
+    private static String resultOf(Throwable error) {
+        if (error instanceof TimeoutException) {
+            return "timeout";
+        }
+        return error instanceof IntentClassifierException failure ? failure.kind().tagValue() : "error";
     }
 
     /**

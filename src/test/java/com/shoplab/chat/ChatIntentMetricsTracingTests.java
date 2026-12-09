@@ -54,7 +54,7 @@ class ChatIntentMetricsTracingTests {
         Set<String> outcomes = registry.find("shoplab.chat.intent.classifications").counters().stream()
                 .map(meter -> meter.getId().getTag("outcome")).collect(Collectors.toSet());
         assertThat(outcomes).hasSize(1).first().isIn("matched", "fallback_low_confidence", "fallback_error",
-                "fallback_timeout", "disabled");
+                "fallback_timeout", "disabled", "fallback_unmapped_class");
     }
 
     @Test
@@ -88,6 +88,54 @@ class ChatIntentMetricsTracingTests {
         Set<String> keys = registry.getMeters().stream().filter(meter -> meter.getId().getName().contains("intent"))
                 .map(Meter::getId).flatMap(id -> id.getTags().stream()).map(Tag::getKey)
                 .collect(Collectors.toSet());
-        assertThat(keys).isSubsetOf("intent", "outcome", "classifier");
+        assertThat(keys).isSubsetOf("intent", "outcome", "classifier", "result");
+    }
+
+    // --- LAB-121 -----------------------------------------------------------------------------------------------
+
+    @Test
+    void anUnmappedClassIsCountedWithItsOwnOutcomeAndTheClassifierOfTheModel() {
+        metrics.recordIntentClassification(new IntentClassification(QueryIntent.POLICY, 0.9, "ml-service",
+                IntentFallbackReason.UNMAPPED_CLASS, IntentFilterHints.empty()));
+
+        Counter counted = registry.find("shoplab.chat.intent.classifications")
+                .tags("outcome", "fallback_unmapped_class", "classifier", "ml-service").counter();
+        assertThat(counted).isNotNull();
+        assertThat(counted.count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void theDurationCarriesTheClassifierAndTheShortFormUsesTheUnknownOne() {
+        metrics.recordIntentClassificationDuration(QueryIntent.ORDER, Duration.ofMillis(3), "ml-service");
+        metrics.recordIntentClassificationDuration(QueryIntent.ORDER, Duration.ofMillis(3));
+
+        assertThat(registry.find("shoplab.chat.intent.classification.duration")
+                .tags("intent", "order", "classifier", "ml-service").timer()).isNotNull();
+        assertThat(registry.find("shoplab.chat.intent.classification.duration")
+                .tags("intent", "order", "classifier", "unknown").timer()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"ok", "timeout", "not_ready", "rejected",
+            "server_error", "invalid_response", "error"})
+    void everyResultOfACallToTheClassifierIsCountedWithTheOnlyTagResult(String result) {
+        metrics.recordIntentClassifierCall(result);
+        metrics.recordIntentClassifierCall(result);
+
+        Counter counted = registry.find("shoplab.chat.intent.classifier.calls").tag("result", result).counter();
+        assertThat(counted).isNotNull();
+        assertThat(counted.count()).isEqualTo(2.0);
+        assertThat(counted.getId().getTags()).hasSize(1);
+    }
+
+    @Test
+    void everyKindOfFailureHasAResultInTheClosedVocabulary() {
+        Set<String> vocabulary = Set.of("ok", "timeout", "not_ready", "rejected", "server_error", "invalid_response",
+                "error");
+
+        for (com.shoplab.chat.application.port.out.IntentClassifierException.Kind kind
+                : com.shoplab.chat.application.port.out.IntentClassifierException.Kind.values()) {
+            assertThat(vocabulary).contains(kind.tagValue());
+        }
     }
 }
