@@ -5,10 +5,12 @@ import com.shoplab.chat.api.AssistantSettingsApi;
 import com.shoplab.chat.api.ServedPrompt;
 import com.shoplab.chat.application.port.out.PromptCatalogPort;
 import com.shoplab.chat.config.RagProperties;
+import com.shoplab.chat.config.RerankProperties;
 import com.shoplab.chat.domain.model.PromptReference;
 import com.shoplab.chat.domain.model.enums.PromptName;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,10 +22,17 @@ public class AssistantSettingsApiAdapter implements AssistantSettingsApi {
 
     private final PromptCatalogPort prompts;
     private final RagProperties rag;
+    private final RerankProperties rerank;
 
     public AssistantSettingsApiAdapter(PromptCatalogPort prompts, RagProperties rag) {
+        this(prompts, rag, RerankProperties.disabled());
+    }
+
+    @Autowired
+    public AssistantSettingsApiAdapter(PromptCatalogPort prompts, RagProperties rag, RerankProperties rerank) {
         this.prompts = prompts;
         this.rag = rag;
+        this.rerank = rerank;
     }
 
     @Override
@@ -32,7 +41,9 @@ public class AssistantSettingsApiAdapter implements AssistantSettingsApi {
                 .map(name -> prompts.current(name).reference())
                 .map(AssistantSettingsApiAdapter::served)
                 .toList();
-        return new AssistantSettings(rag.topK(), rag.similarityThreshold(), rag.maxContextCharacters(), served);
+        // The fragments the answer is given: with reranking, the best of a wider pool (specs/LAB-38).
+        int topK = rerank.isEnabled() ? rerank.finalTopK() : rag.topK();
+        return new AssistantSettings(topK, rag.similarityThreshold(), rag.maxContextCharacters(), served);
     }
 
     private static ServedPrompt served(PromptReference reference) {

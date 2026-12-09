@@ -30,7 +30,7 @@ public class RetrievalClientConfig {
     }
 
     /** Forwards the correlation id and the trace of the request that triggered the search. */
-    private static ExchangeFilterFunction propagateRequest() {
+    static ExchangeFilterFunction propagateRequest() {
         return (request, next) -> Mono.deferContextual(context -> {
             ClientRequest.Builder outgoing = ClientRequest.from(request);
             context.<String>getOrEmpty(RequestIdFilter.MDC_KEY)

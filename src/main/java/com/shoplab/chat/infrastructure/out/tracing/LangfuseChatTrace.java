@@ -11,6 +11,7 @@ import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.IntentClassification;
 import com.shoplab.chat.domain.model.PromptMessage;
 import com.shoplab.chat.domain.model.PromptReference;
+import com.shoplab.chat.domain.model.RerankOutcome;
 import com.shoplab.chat.domain.model.RetrievalTrace;
 import com.shoplab.chat.domain.model.StreamChatCommand;
 import com.shoplab.chat.domain.model.ServedModel;
@@ -160,6 +161,7 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
         private volatile boolean searchDegraded;
         private volatile int vectorCandidates;
         private volatile int lexicalCandidates;
+        private volatile RerankOutcome rerankOutcome;
         private volatile String failureCode;
         private volatile FailureStage failedStage;
         private volatile Generation generation;
@@ -276,6 +278,19 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
                     span.setAttribute(LangfuseAttributes.observationMetadata("retrieval_lexical_candidates"),
                             String.valueOf(lexicalCandidates));
                 }
+                RerankOutcome rerank = rerankOutcome;
+                if (rerank != null) {
+                    span.setAttribute(LangfuseAttributes.observationMetadata("rerank_applied"),
+                            String.valueOf(rerank.reranked()));
+                    span.setAttribute(LangfuseAttributes.observationMetadata("rerank_candidates"),
+                            String.valueOf(rerank.sent()));
+                    span.setAttribute(LangfuseAttributes.observationMetadata("rerank_millis"),
+                            String.valueOf(rerank.elapsed().toMillis()));
+                    if (rerank.fallbackReason() != null) {
+                        span.setAttribute(LangfuseAttributes.observationMetadata("rerank_fallback"),
+                                rerank.fallbackReason().name().toLowerCase(Locale.ROOT));
+                    }
+                }
                 retrieval.delivered().stream().mapToDouble(ContextFragment::score).max()
                         .ifPresent(best -> span.setAttribute(LangfuseAttributes.observationMetadata("best_score"),
                                 String.valueOf(best)));
@@ -313,6 +328,11 @@ public class LangfuseChatTrace implements ChatTracePort, AutoCloseable {
             searchDegraded = degraded;
             vectorCandidates = vector;
             lexicalCandidates = lexical;
+        }
+
+        @Override
+        public void rerank(RerankOutcome outcome) {
+            rerankOutcome = outcome;
         }
 
         @Override

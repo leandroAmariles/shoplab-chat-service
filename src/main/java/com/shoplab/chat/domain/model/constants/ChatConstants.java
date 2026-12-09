@@ -41,6 +41,9 @@ public final class ChatConstants {
     public static final String MULTI_QUERY_BEFORE_DEDUP_METRIC = "shoplab.chat.multiquery.candidates.before";
     public static final String MULTI_QUERY_AFTER_DEDUP_METRIC = "shoplab.chat.multiquery.candidates.after";
     public static final String MULTI_QUERY_PARTIAL_FAILURES_METRIC = "shoplab.chat.multiquery.partial.failures";
+    public static final String RERANK_DURATION_METRIC = "shoplab.chat.rerank.duration";
+    public static final String RERANK_CANDIDATES_METRIC = "shoplab.chat.rerank.candidates";
+    public static final String RERANK_DELIVERED_METRIC = "shoplab.chat.rerank.delivered";
 
     /** Longest text the knowledge base is searched with when a follow-up adds the previous question. */
     public static final int FOLLOW_UP_QUERY_MAX_CHARACTERS = 2000;

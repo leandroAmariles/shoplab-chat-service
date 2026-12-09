@@ -11,6 +11,7 @@ import com.shoplab.chat.config.ChatProperties;
 import com.shoplab.chat.config.IntentRoutingProperties;
 import com.shoplab.chat.config.QueryRewriteProperties;
 import com.shoplab.chat.config.RagProperties;
+import com.shoplab.chat.config.RerankProperties;
 import com.shoplab.chat.domain.service.QueryFusion;
 import com.shoplab.chat.domain.model.RewrittenQueryPlan;
 import com.shoplab.chat.domain.exception.ChatModelException;
@@ -27,6 +28,7 @@ import com.shoplab.chat.domain.model.HistorySelection;
 import com.shoplab.chat.domain.model.IntentClassification;
 import com.shoplab.chat.domain.model.IntentClassificationRequest;
 import com.shoplab.chat.domain.model.IntentFilterHints;
+import com.shoplab.chat.domain.model.RerankOutcome;
 import com.shoplab.chat.domain.model.RetrievalFilterCriteria;
 import com.shoplab.chat.domain.model.RetrievalTrace;
 import com.shoplab.chat.domain.model.RetrievedContext;
@@ -82,13 +84,16 @@ public class StreamChatUseCase implements StreamChatServicePort {
     private final IntentRoutingProperties routing;
     private final QueryPreparationService queryPreparation;
     private final QueryRewriteProperties queryRewriteProperties;
+    private final CandidateReranker candidateReranker;
+    private final RerankProperties rerankProperties;
 
     /** The chat without intent routing: every question is searched in the knowledge base as before LAB-36. */
     public StreamChatUseCase(ChatModelPort chatModel, KnowledgeContextPort knowledgeContext,
             ContextSelector contextSelector, ConversationHistory history, ChatMetricsPort metrics,
             ChatProperties properties, RagProperties ragProperties, ChatTracePort chatTrace, SmallTalk smallTalk) {
         this(chatModel, knowledgeContext, contextSelector, history, metrics, properties, ragProperties, chatTrace,
-                smallTalk, null, null, IntentRoutingProperties.disabled(), null, QueryRewriteProperties.disabled());
+                smallTalk, null, null, IntentRoutingProperties.disabled(), null, QueryRewriteProperties.disabled(),
+                null, RerankProperties.disabled());
     }
 
     public StreamChatUseCase(ChatModelPort chatModel, KnowledgeContextPort knowledgeContext,
@@ -97,7 +102,20 @@ public class StreamChatUseCase implements StreamChatServicePort {
             IntentClassifierPort intentClassifier, IntentFilterMapper intentMapper,
             IntentRoutingProperties routing) {
         this(chatModel, knowledgeContext, contextSelector, history, metrics, properties, ragProperties, chatTrace,
-                smallTalk, intentClassifier, intentMapper, routing, null, QueryRewriteProperties.disabled());
+                smallTalk, intentClassifier, intentMapper, routing, null, QueryRewriteProperties.disabled(), null,
+                RerankProperties.disabled());
+    }
+
+    /** The chat before LAB-38: no reranking of the candidates. */
+    public StreamChatUseCase(ChatModelPort chatModel, KnowledgeContextPort knowledgeContext,
+            ContextSelector contextSelector, ConversationHistory history, ChatMetricsPort metrics,
+            ChatProperties properties, RagProperties ragProperties, ChatTracePort chatTrace, SmallTalk smallTalk,
+            IntentClassifierPort intentClassifier, IntentFilterMapper intentMapper,
+            IntentRoutingProperties routing, QueryPreparationService queryPreparation,
+            QueryRewriteProperties queryRewriteProperties) {
+        this(chatModel, knowledgeContext, contextSelector, history, metrics, properties, ragProperties, chatTrace,
+                smallTalk, intentClassifier, intentMapper, routing, queryPreparation, queryRewriteProperties, null,
+                RerankProperties.disabled());
     }
 
     @Autowired
@@ -106,7 +124,8 @@ public class StreamChatUseCase implements StreamChatServicePort {
             ChatProperties properties, RagProperties ragProperties, ChatTracePort chatTrace, SmallTalk smallTalk,
             IntentClassifierPort intentClassifier, IntentFilterMapper intentMapper,
             IntentRoutingProperties routing, QueryPreparationService queryPreparation,
-            QueryRewriteProperties queryRewriteProperties) {
+            QueryRewriteProperties queryRewriteProperties, CandidateReranker candidateReranker,
+            RerankProperties rerankProperties) {
         this.chatModel = chatModel;
         this.knowledgeContext = knowledgeContext;
         this.contextSelector = contextSelector;
@@ -122,6 +141,8 @@ public class StreamChatUseCase implements StreamChatServicePort {
         this.queryPreparation = queryPreparation;
         this.queryRewriteProperties = queryRewriteProperties == null
                 ? QueryRewriteProperties.disabled() : queryRewriteProperties;
+        this.candidateReranker = candidateReranker;
+        this.rerankProperties = rerankProperties == null ? RerankProperties.disabled() : rerankProperties;
     }
 
     @Override
@@ -308,6 +329,7 @@ public class StreamChatUseCase implements StreamChatServicePort {
         AtomicInteger candidatesFound = new AtomicInteger();
         AtomicBoolean relaxed = new AtomicBoolean();
         AtomicReference<RetrievedContext> lastSearch = new AtomicReference<>();
+        RerankScope rerank = new RerankScope(command.message(), new AtomicReference<>());
         IntentFilterMapper.RoutingPlan plan = route.plan();
         double threshold = plan == null ? ragProperties.similarityThreshold() : plan.similarityThreshold();
 
@@ -319,9 +341,10 @@ public class StreamChatUseCase implements StreamChatServicePort {
                 trace.retrieval(new RetrievalTrace(searchText, 0, List.of(), true), elapsedSince(startedAt));
             };
             return searchQueries(queryPlan.queries(), plan == null ? null : plan.initialFilter(), threshold,
-                    candidatesFound, lastSearch, searchFailed)
+                    candidatesFound, lastSearch, rerank, searchFailed)
                     .flatMap(selected -> selected.isEmpty() && plan != null && plan.relaxedFilter() != null
-                            ? relax(searchText, plan, threshold, candidatesFound, lastSearch, relaxed, searchFailed)
+                            ? relax(searchText, plan, threshold, candidatesFound, lastSearch, rerank, relaxed,
+                                    searchFailed)
                             : Mono.just(selected))
                     .doOnNext(selected -> {
                         recordContext(command, selected, candidatesFound.get(), startedAt);
@@ -329,6 +352,9 @@ public class StreamChatUseCase implements StreamChatServicePort {
                         if (answered != null && answered.mode() == SearchMode.HYBRID) {
                             trace.retrievalMode(answered.mode(), answered.degraded(), answered.vectorCandidates(),
                                     answered.lexicalCandidates());
+                        }
+                        if (rerank.last().get() != null) {
+                            trace.rerank(rerank.last().get());
                         }
                         if (plan != null) {
                             trace.retrievalFilter(plan.initialFilter().sourceType(),
@@ -355,9 +381,9 @@ public class StreamChatUseCase implements StreamChatServicePort {
 
     private Mono<List<ContextFragment>> searchQueries(List<String> queries, RetrievalFilterCriteria filter,
             double threshold, AtomicInteger candidatesFound, AtomicReference<RetrievedContext> lastSearch,
-            Consumer<Throwable> searchFailed) {
+            RerankScope rerank, Consumer<Throwable> searchFailed) {
         if (queries.size() == 1) {
-            return search(queries.get(0), filter, threshold, candidatesFound, lastSearch, searchFailed);
+            return search(queries.get(0), filter, threshold, candidatesFound, lastSearch, rerank, searchFailed);
         }
         return Flux.fromIterable(queries)
                 .flatMap(q -> found(q, filter)
@@ -383,15 +409,14 @@ public class StreamChatUseCase implements StreamChatServicePort {
                     QueryFusion.FusionOutcome fused = QueryFusion.fuse(
                             successes.stream().map(RetrievedContext::fragments).toList(),
                             queryRewriteProperties.rrfK(),
-                            ragProperties.topK());
+                            retrievalLimit());
                     metrics.recordMultiQueryFusion(
                             fused.totalCandidatesBeforeDedup(), fused.fragments().size(), failedCount);
                     RetrievedContext combined = combineMetadata(successes, fused.fragments());
                     candidatesFound.set(combined.fragments().size());
                     lastSearch.set(combined);
                     metrics.recordRetrievalSearch(combined.mode(), combined.degraded());
-                    return Mono.just(contextSelector.select(
-                            combined, threshold, ragProperties.maxContextCharacters()));
+                    return choose(combined, threshold, rerank);
                 });
     }
 
@@ -418,7 +443,7 @@ public class StreamChatUseCase implements StreamChatServicePort {
 
     /** One search and the selection of its fragments; a plain knowledge search is the one of before LAB-36. */
     private Mono<List<ContextFragment>> search(String searchText, RetrievalFilterCriteria filter, double threshold,
-            AtomicInteger candidatesFound, AtomicReference<RetrievedContext> lastSearch,
+            AtomicInteger candidatesFound, AtomicReference<RetrievedContext> lastSearch, RerankScope rerank,
             Consumer<Throwable> searchFailed) {
         return found(searchText, filter)
                 .doOnError(searchFailed)
@@ -428,8 +453,35 @@ public class StreamChatUseCase implements StreamChatServicePort {
                     lastSearch.set(candidates);
                     metrics.recordRetrievalSearch(candidates.mode(), candidates.degraded());
                 })
-                .map(candidates -> contextSelector.select(candidates, threshold,
-                        ragProperties.maxContextCharacters()));
+                .flatMap(candidates -> choose(candidates, threshold, rerank));
+    }
+
+    /**
+     * What reaches the model from a search. Without reranking it is the plain selection of before LAB-38. With it, the
+     * candidates that are similar enough are reordered by the cross-encoder, which is asked about what the customer
+     * wrote (not the rewritten queries), and only the best ones go on to the repeated-text and character budget checks;
+     * the threshold is not applied again because the reranker's score is not a similarity (specs/LAB-38, research R7).
+     */
+    private Mono<List<ContextFragment>> choose(RetrievedContext candidates, double threshold, RerankScope rerank) {
+        if (!rerankEnabled()) {
+            return Mono.just(contextSelector.select(candidates, threshold, ragProperties.maxContextCharacters()));
+        }
+        return candidateReranker.rerank(rerank.question(), contextSelector.qualify(candidates, threshold))
+                .doOnNext(rerank.last()::set)
+                .map(outcome -> contextSelector.select(outcome.fragments(), 0, ragProperties.maxContextCharacters()));
+    }
+
+    private boolean rerankEnabled() {
+        return candidateReranker != null && rerankProperties.isEnabled();
+    }
+
+    /** Fragments asked of the search: the pool the reranker chooses from, or the final number when it is off. */
+    private int retrievalLimit() {
+        return rerankEnabled() ? rerankProperties.candidatePoolSize() : ragProperties.topK();
+    }
+
+    /** The question the reranker is asked about and the last outcome of the step, for the trace. */
+    private record RerankScope(String question, AtomicReference<RerankOutcome> last) {
     }
 
     /**
@@ -438,11 +490,11 @@ public class StreamChatUseCase implements StreamChatServicePort {
      */
     private Mono<RetrievedContext> found(String searchText, RetrievalFilterCriteria filter) {
         if (ragProperties.searchMode() == SearchMode.HYBRID) {
-            return knowledgeContext.retrieveContext(searchText, ragProperties.topK(), filter, SearchMode.HYBRID);
+            return knowledgeContext.retrieveContext(searchText, retrievalLimit(), filter, SearchMode.HYBRID);
         }
         Mono<List<ContextFragment>> fragments = filter == null || filter.isDefaultKnowledge()
-                ? knowledgeContext.retrieve(searchText, ragProperties.topK())
-                : knowledgeContext.retrieve(searchText, ragProperties.topK(), filter);
+                ? knowledgeContext.retrieve(searchText, retrievalLimit())
+                : knowledgeContext.retrieve(searchText, retrievalLimit(), filter);
         return fragments.map(RetrievedContext::vector);
     }
 
@@ -452,10 +504,10 @@ public class StreamChatUseCase implements StreamChatServicePort {
      */
     private Mono<List<ContextFragment>> relax(String searchText, IntentFilterMapper.RoutingPlan plan,
             double threshold, AtomicInteger candidatesFound, AtomicReference<RetrievedContext> lastSearch,
-            AtomicBoolean relaxed, Consumer<Throwable> searchFailed) {
+            RerankScope rerank, AtomicBoolean relaxed, Consumer<Throwable> searchFailed) {
         relaxed.set(true);
         QueryIntent intent = plan.effectiveClassification().intent();
-        return search(searchText, plan.relaxedFilter(), threshold, candidatesFound, lastSearch, searchFailed)
+        return search(searchText, plan.relaxedFilter(), threshold, candidatesFound, lastSearch, rerank, searchFailed)
                 .doOnNext(selected -> metrics.recordIntentFilterRelaxation(intent, !selected.isEmpty()));
     }
 

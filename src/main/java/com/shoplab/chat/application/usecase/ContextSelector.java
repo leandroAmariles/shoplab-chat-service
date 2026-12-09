@@ -31,6 +31,18 @@ public class ContextSelector {
     }
 
     /**
+     * The candidates that are similar enough, in the order of the search and without the character budget. It is the
+     * first half of {@link #select(RetrievedContext, double, int)}, which the reranking (specs/LAB-38) needs apart: the
+     * threshold is a similarity and must be applied before the candidates are reordered by a score of another scale.
+     */
+    public List<ContextFragment> qualify(RetrievedContext context, double threshold) {
+        double lowest = context.degraded() ? 0 : threshold;
+        return context.fragments().stream()
+                .filter(fragment -> lowest <= 0 || fragment.score() >= lowest)
+                .toList();
+    }
+
+    /**
      * @param candidates    fragments from the search, closest first
      * @param threshold     lowest similarity kept; 0 or less keeps every fragment
      * @param maxCharacters most characters of text handed over in total

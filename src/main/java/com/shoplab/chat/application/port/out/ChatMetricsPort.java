@@ -8,6 +8,7 @@ import com.shoplab.chat.domain.model.enums.FeedbackRating;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
 import com.shoplab.chat.domain.model.enums.QueryIntent;
 import com.shoplab.chat.domain.model.enums.QueryRewriteFallbackReason;
+import com.shoplab.chat.domain.model.enums.RerankFallbackReason;
 import com.shoplab.chat.domain.model.enums.SearchMode;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import java.time.Duration;
@@ -74,6 +75,14 @@ public interface ChatMetricsPort {
 
     /** Records candidate counts before and after deduplication and any partial query failures (specs/LAB-37). */
     default void recordMultiQueryFusion(int beforeDedup, int afterDedup, int failedQueries) {
+        // optional in test doubles
+    }
+
+    /**
+     * The reranking step of a turn (specs/LAB-38): how long it took, why it kept the order of the search
+     * ({@code null} when it used the reranker's), the candidates sent and the fragments handed on.
+     */
+    default void recordRerank(Duration elapsed, RerankFallbackReason fallbackReason, int sent, int delivered) {
         // optional in test doubles
     }
 }
