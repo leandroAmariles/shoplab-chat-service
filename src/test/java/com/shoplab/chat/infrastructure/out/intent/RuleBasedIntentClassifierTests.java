@@ -77,6 +77,90 @@ class RuleBasedIntentClassifierTests {
                 .verifyComplete();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "¿Venden sillas de oficina?",
+            "Vocês vendem cadeiras de escritório?",
+            "¿Venden sofás?",
+            "¿Venden vino?",
+            "¿Venden lámparas?",
+            "¿Hay mesas de comedor?",
+            "Necesito un taladro",
+            "Necesito una licuadora",
+            "¿Venden coches?"
+    })
+    void classifiesSalesQuestionsAsProductEvenWithoutKnownVocabulary(String message) {
+        IntentClassification result = classify(message);
+
+        assertThat(result.intent()).isEqualTo(QueryIntent.PRODUCT);
+        assertThat(result.fallbackReason()).isEqualTo(IntentFallbackReason.NONE);
+        assertThat(result.confidence()).isGreaterThanOrEqualTo(0.60);
+    }
+
+    @Test
+    void searchesTheWholeCatalogWhenTheSalesQuestionHasNoKnownCategory() {
+        IntentClassification result = classify("¿Venden sillas de oficina?");
+
+        assertThat(result.intent()).isEqualTo(QueryIntent.PRODUCT);
+        assertThat(result.hints().category()).isNull();
+        assertThat(result.hints().hasExplicitProductConstraints()).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "Busco silla|Busco sillas",
+            "¿Tienen perfume?|¿Tienen perfumes?",
+            "Busco reloj|Busco relojes",
+            "Quiero comprar un mueble|Quiero comprar muebles",
+            "Busco zapatilla|Busco zapatillas"
+    })
+    void treatsSingularAndPluralAsTheSameProductWord(String pair) {
+        String[] messages = pair.split("\\|");
+
+        IntentClassification singular = classify(messages[0]);
+        IntentClassification plural = classify(messages[1]);
+
+        assertThat(plural.intent()).isEqualTo(QueryIntent.PRODUCT);
+        assertThat(plural.intent()).isEqualTo(singular.intent());
+        assertThat(plural.confidence()).isEqualTo(singular.confidence());
+        assertThat(plural.hints().category()).isEqualTo(singular.hints().category());
+    }
+
+    @Test
+    void recognizesCategoryInSingularAndPlural() {
+        assertThat(classify("Busco una bota").hints().category()).isEqualTo("fashion_shoes");
+        assertThat(classify("Busco botas").hints().category()).isEqualTo("fashion_shoes");
+        assertThat(classify("¿Venden juguete?").hints().category()).isEqualTo("toys");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "¿Venden con garantía y puedo devolver el producto?",
+            "¿Venden zapatillas con garantía?",
+            "¿Puedo devolver unas zapatillas que me vendieron?",
+            "¿Venden con tarjeta de crédito en cuotas?",
+            "Necesito un reembolso de unas botas",
+            "Necesito un comprobante de pago"
+    })
+    void keepsPolicyQuestionsInPolicyWhenTheyMentionSalesOrProducts(String message) {
+        IntentClassification result = classify(message);
+
+        assertThat(result.intent()).isEqualTo(QueryIntent.POLICY);
+    }
+
+    @Test
+    void keepsOrderQuestionsInOrderWhenTheyMentionProducts() {
+        assertThat(classify("¿Dónde está mi pedido de sillas?").intent()).isEqualTo(QueryIntent.ORDER);
+        assertThat(classify("Mi pedido de perfumes llegó roto").intent()).isEqualTo(QueryIntent.ORDER);
+    }
+
+    @Test
+    void doesNotInflateConfidenceWhenSingularAndPluralAppearTogether() {
+        IntentClassification result = classify("Busco perfume o perfumes");
+
+        assertThat(result.confidence()).isEqualTo(classify("Busco perfume").confidence());
+    }
+
     @Test
     void stripsLeadingCourtesyInMixedMessageAndClassifiesAsProduct() {
         IntentClassification result = classify("hola, busco zapatillas para lluvia");

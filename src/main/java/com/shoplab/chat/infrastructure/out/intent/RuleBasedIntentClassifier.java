@@ -10,9 +10,12 @@ import com.shoplab.chat.domain.model.enums.QueryIntent;
 import java.math.BigDecimal;
 import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import reactor.core.publisher.Mono;
@@ -58,6 +61,12 @@ public class RuleBasedIntentClassifier implements IntentClassifierPort {
             IntentRoutingConstants.PRODUCT_CATEGORY_MAP.keySet().stream()
                     .sorted(Comparator.comparingInt(String::length).reversed().thenComparing(Comparator.naturalOrder()))
                     .toList();
+    /** Product terms and category words without their plural "s", so that singular and plural match (LAB-145). */
+    private static final List<String> SINGULAR_PRODUCT_TERMS = IntentRoutingConstants.PRODUCT_STRONG_PHRASES.stream()
+            .map(term -> singularize(term.trim()))
+            .distinct()
+            .toList();
+    private static final Map<String, String> SINGULAR_CATEGORIES = singularCategories();
 
     @Override
     public Mono<IntentClassification> classify(IntentClassificationRequest request) {
@@ -136,8 +145,11 @@ public class RuleBasedIntentClassifier implements IntentClassifierPort {
     }
 
     private static double scoreProduct(String words, String rawNormalized) {
-        int strongMatches = countMatches(words, IntentRoutingConstants.PRODUCT_STRONG_PHRASES);
+        int strongMatches = countMatches(singularize(words), SINGULAR_PRODUCT_TERMS);
         double score = strongMatches > 0 ? 0.65 + (strongMatches - 1) * 0.15 : 0.0;
+        if (containsAnyTerm(words, IntentRoutingConstants.PRODUCT_SALES_PHRASES)) {
+            score = Math.max(score, 0.65);
+        }
         if (extractCategory(words) != null) {
             score = Math.max(score, 0.70);
         }
@@ -195,12 +207,34 @@ public class RuleBasedIntentClassifier implements IntentClassifierPort {
     }
 
     private static String extractCategory(String words) {
-        for (String key : SORTED_CATEGORY_KEYS) {
-            if (containsTerm(words, key)) {
-                return IntentRoutingConstants.PRODUCT_CATEGORY_MAP.get(key);
+        String singularWords = singularize(words);
+        for (Map.Entry<String, String> category : SINGULAR_CATEGORIES.entrySet()) {
+            if (containsTerm(singularWords, category.getKey())) {
+                return category.getValue();
             }
         }
         return null;
+    }
+
+    private static Map<String, String> singularCategories() {
+        Map<String, String> categories = new LinkedHashMap<>();
+        for (String key : SORTED_CATEGORY_KEYS) {
+            categories.putIfAbsent(singularize(key), IntentRoutingConstants.PRODUCT_CATEGORY_MAP.get(key));
+        }
+        return Collections.unmodifiableMap(categories);
+    }
+
+    /** Drops the plural "s" of every word longer than three letters: "sillas" and "silla" become the same word. */
+    private static String singularize(String words) {
+        StringBuilder singular = new StringBuilder(words.length());
+        for (String word : words.split(" ")) {
+            if (!singular.isEmpty()) {
+                singular.append(' ');
+            }
+            boolean plural = word.length() > 3 && word.endsWith("s");
+            singular.append(plural ? word.substring(0, word.length() - 1) : word);
+        }
+        return singular.toString();
     }
 
     private static Boolean extractInStock(String words) {
