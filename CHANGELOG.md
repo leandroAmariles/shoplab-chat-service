@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.4...v0.5.0) (2026-12-09)
+
+
+### Features
+
+* **chat:** [LAB-38] rerank the retrieved candidates with a cross-encoder ([#27](https://github.com/leandroAmariles/shoplab-chat-service/issues/27)) ([f15f6d9](https://github.com/leandroAmariles/shoplab-chat-service/commit/f15f6d9236746b43510ff42fa3f7bb52b3d1f617))
+
 ## [0.4.4](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.3...v0.4.4) (2026-12-09)
 
 
