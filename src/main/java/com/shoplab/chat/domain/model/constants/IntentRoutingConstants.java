@@ -45,6 +45,13 @@ public final class IntentRoutingConstants {
             "herramientas", "jardin", "ferramentas", "electronica", "auriculares", "portatil",
             "camiseta", "ropa", "deporte", "deportivo", "esporte", "informatica", "telefono", "celular");
 
+    /**
+     * Phrases that ask whether the shop sells something or state a need to buy it, whatever the product is
+     * (specs/LAB-145). They make a product question even when the product is not in the lexicon above.
+     */
+    public static final List<String> PRODUCT_SALES_PHRASES = List.of(
+            "venden", "vende", "vendem", "vendes", "necesito un", "necesito una", "necesito unos", "necesito unas");
+
     public static final Map<String, List<String>> TOPIC_KEYWORDS = Map.of(
             "returns", List.of("devolver", "devolucion", "devoluciones", "devolucao", "reembolso",
                     "reembolsos", "estorno", "cambio", "cambios"),
