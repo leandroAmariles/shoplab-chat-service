@@ -14,7 +14,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @EnableConfigurationProperties({ChatProperties.class, RagProperties.class, MemoryProperties.class,
         GatewayProperties.class, SmallTalkProperties.class, FeedbackProperties.class, IntentRoutingProperties.class,
-        QueryRewriteProperties.class})
+        QueryRewriteProperties.class, RerankProperties.class})
 public class ChatConfig {
 
     @Bean

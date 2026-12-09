@@ -76,4 +76,22 @@ class AssistantSettingsApiAdapterTests {
 
         assertThat(adapter.current().prompts().get(0)).isEqualTo(new ServedPrompt("chat-system", 4, "LANGFUSE"));
     }
+
+    @Test
+    void withRerankingTheTopKIsTheNumberOfFragmentsTheAnswerGetsNotThePool() {
+        AssistantSettingsApiAdapter adapter = new AssistantSettingsApiAdapter(catalog(langfuseVersions()),
+                new RagProperties(4, null, null, null, null),
+                new com.shoplab.chat.config.RerankProperties(true, 20, 5, null, null));
+
+        assertThat(adapter.current().topK()).isEqualTo(5);
+    }
+
+    @Test
+    void withRerankingOffTheTopKIsTheConfiguredOne() {
+        AssistantSettingsApiAdapter adapter = new AssistantSettingsApiAdapter(catalog(langfuseVersions()),
+                new RagProperties(4, null, null, null, null),
+                new com.shoplab.chat.config.RerankProperties(false, 20, 5, null, null));
+
+        assertThat(adapter.current().topK()).isEqualTo(4);
+    }
 }

@@ -1,14 +1,20 @@
 package com.shoplab.chat.infrastructure.in.rest;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
+import com.shoplab.chat.application.usecase.CandidateReranker;
 import com.shoplab.chat.application.usecase.QueryPreparationService;
 import com.shoplab.chat.config.QueryRewriteProperties;
 import com.shoplab.chat.config.RagProperties;
+import com.shoplab.chat.config.RerankProperties;
 import com.shoplab.chat.domain.model.ContextFragment;
+import com.shoplab.chat.domain.model.RerankOutcome;
 import com.shoplab.chat.domain.model.RetrievedContext;
 import com.shoplab.chat.domain.model.RewrittenQueryPlan;
 import com.shoplab.chat.domain.model.enums.NoContextMode;
@@ -40,11 +46,19 @@ class RetrievalPreviewControllerTest {
     @MockitoBean
     private KnowledgeContextPort knowledgeContext;
 
+    @MockitoBean
+    private CandidateReranker candidateReranker;
+
     @TestConfiguration
     static class Config {
         @Bean
         QueryRewriteProperties queryRewriteProperties() {
             return new QueryRewriteProperties(true, true, 3, 4, Duration.ofSeconds(2), 60, true);
+        }
+
+        @Bean
+        RerankProperties rerankProperties() {
+            return new RerankProperties(false, 20, 5, Duration.ofSeconds(2), null);
         }
 
         @Bean
@@ -106,5 +120,72 @@ class RetrievalPreviewControllerTest {
                 .expectStatus().isOk()
                 .expectBody()
                 .jsonPath("$.fallbackReason").isEqualTo("TIMEOUT");
+    }
+
+    @Test
+    void withoutTheRerankFlagTheAnswerIsTheOneOfBeforeLab38() {
+        when(queryPreparation.prepare(eq("¿horario?"), any()))
+                .thenReturn(Mono.just(RewrittenQueryPlan.single("¿horario?", "¿horario?", null)));
+        when(knowledgeContext.retrieveContext(any(), eq(4), any(), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of())));
+
+        webTestClient.post()
+                .uri("/api/v1/chat/retrieval-preview")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"¿horario?\"}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.reranked").isEqualTo(false)
+                .jsonPath("$.rerankMillis").isEmpty()
+                .jsonPath("$.candidates").isEqualTo(0);
+        verify(candidateReranker, never()).rerank(any(), any(), anyInt());
+    }
+
+    @Test
+    void withTheRerankFlagItRetrievesThePoolAndReturnsTheBestInTheRerankersOrder() {
+        when(queryPreparation.prepare(eq("¿plazo?"), any()))
+                .thenReturn(Mono.just(RewrittenQueryPlan.single("¿plazo?", "¿plazo?", null)));
+        ContextFragment first = new ContextFragment("a.md", "A", "S", 0, "texto a", 0.9);
+        ContextFragment second = new ContextFragment("b.md", "B", "S", 1, "texto b", 0.8);
+        when(knowledgeContext.retrieveContext(any(), eq(20), any(), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of(first, second))));
+        when(candidateReranker.rerank(eq("¿plazo?"), any(), eq(1)))
+                .thenReturn(Mono.just(new RerankOutcome(List.of(second), null, 2, Duration.ofMillis(300))));
+
+        webTestClient.post()
+                .uri("/api/v1/chat/retrieval-preview")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"¿plazo?\", \"limit\": 1, \"rerank\": true}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.reranked").isEqualTo(true)
+                .jsonPath("$.rerankMillis").isEqualTo(300)
+                .jsonPath("$.candidates").isEqualTo(2)
+                .jsonPath("$.hits.length()").isEqualTo(1)
+                .jsonPath("$.hits[0].source").isEqualTo("b.md");
+    }
+
+    @Test
+    void whenTheRerankerFellBackThePreviewSaysWhy() {
+        when(queryPreparation.prepare(eq("¿plazo?"), any()))
+                .thenReturn(Mono.just(RewrittenQueryPlan.single("¿plazo?", "¿plazo?", null)));
+        ContextFragment first = new ContextFragment("a.md", "A", "S", 0, "texto a", 0.9);
+        when(knowledgeContext.retrieveContext(any(), eq(20), any(), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of(first))));
+        when(candidateReranker.rerank(eq("¿plazo?"), any(), anyInt())).thenReturn(Mono.just(new RerankOutcome(
+                List.of(first), com.shoplab.chat.domain.model.enums.RerankFallbackReason.TIMEOUT, 1,
+                Duration.ofSeconds(2))));
+
+        webTestClient.post()
+                .uri("/api/v1/chat/retrieval-preview")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"¿plazo?\", \"rerank\": true}")
+                .exchange()
+                .expectStatus().isOk()
+                .expectBody()
+                .jsonPath("$.reranked").isEqualTo(false)
+                .jsonPath("$.rerankFallbackReason").isEqualTo("TIMEOUT");
     }
 }

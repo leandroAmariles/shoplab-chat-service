@@ -11,6 +11,7 @@ import com.shoplab.chat.domain.model.enums.IntentFallbackReason;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
 import com.shoplab.chat.domain.model.enums.QueryIntent;
 import com.shoplab.chat.domain.model.enums.QueryRewriteFallbackReason;
+import com.shoplab.chat.domain.model.enums.RerankFallbackReason;
 import com.shoplab.chat.domain.model.enums.SearchMode;
 import com.shoplab.chat.domain.model.enums.TurnKind;
 import io.micrometer.core.instrument.Counter;
@@ -219,5 +220,24 @@ public class MicrometerChatMetrics implements ChatMetricsPort {
                     .register(registry)
                     .increment(failedQueries);
         }
+    }
+
+    @Override
+    public void recordRerank(Duration elapsed, RerankFallbackReason fallbackReason, int sent, int delivered) {
+        String outcome = fallbackReason == null ? "ok" : fallbackReason.name().toLowerCase(Locale.ROOT);
+        Timer.builder(ChatConstants.RERANK_DURATION_METRIC)
+                .description("Duration of the reranking step, including the wait of a call that fell back")
+                .tag(ChatConstants.OUTCOME_TAG, outcome)
+                .publishPercentileHistogram()
+                .register(registry)
+                .record(elapsed);
+        DistributionSummary.builder(ChatConstants.RERANK_CANDIDATES_METRIC)
+                .description("Candidates sent to the reranker")
+                .register(registry)
+                .record(sent);
+        DistributionSummary.builder(ChatConstants.RERANK_DELIVERED_METRIC)
+                .description("Fragments kept after the reranking step")
+                .register(registry)
+                .record(delivered);
     }
 }

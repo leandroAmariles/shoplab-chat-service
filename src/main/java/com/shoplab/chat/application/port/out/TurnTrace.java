@@ -3,6 +3,7 @@ package com.shoplab.chat.application.port.out;
 import com.shoplab.chat.domain.model.IntentClassification;
 import com.shoplab.chat.domain.model.PromptMessage;
 import com.shoplab.chat.domain.model.PromptReference;
+import com.shoplab.chat.domain.model.RerankOutcome;
 import com.shoplab.chat.domain.model.RetrievalTrace;
 import com.shoplab.chat.domain.model.ToolCallTrace;
 import com.shoplab.chat.domain.model.enums.SearchMode;
@@ -82,6 +83,15 @@ public interface TurnTrace {
      * search leaves the trace exactly as it was before LAB-35.
      */
     default void retrievalMode(SearchMode mode, boolean degraded, int vectorCandidates, int lexicalCandidates) {
+        // nothing is recorded
+    }
+
+    /**
+     * What the reranking step did for the search that {@link #retrieval} reports next: counts, the reason it kept the
+     * order of the search if it did, and the time (specs/LAB-38). Never a text. A turn that does not rerank never
+     * tells it.
+     */
+    default void rerank(RerankOutcome outcome) {
         // nothing is recorded
     }
 
