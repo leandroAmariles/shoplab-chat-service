@@ -134,13 +134,23 @@ public class MicrometerChatMetrics implements ChatMetricsPort {
     }
 
     @Override
-    public void recordIntentClassificationDuration(QueryIntent intent, Duration elapsed) {
+    public void recordIntentClassificationDuration(QueryIntent intent, Duration elapsed, String classifier) {
         Timer.builder(ChatConstants.INTENT_CLASSIFICATION_DURATION_METRIC)
                 .description("Time to classify the intent of a chat turn")
                 .tag(ChatConstants.INTENT_TAG, intent == null ? "fallback" : intent.name().toLowerCase(Locale.ROOT))
+                .tag(ChatConstants.CLASSIFIER_TAG, classifier)
                 .publishPercentileHistogram()
                 .register(registry)
                 .record(elapsed);
+    }
+
+    @Override
+    public void recordIntentClassifierCall(String result) {
+        Counter.builder(ChatConstants.INTENT_CLASSIFIER_CALLS_METRIC)
+                .description("Calls to the remote intent classifier by result")
+                .tag(ChatConstants.RESULT_TAG, result)
+                .register(registry)
+                .increment();
     }
 
     /** The outcome tag has a closed set of values: matched, the four fallbacks of the contract, or disabled. */
@@ -151,6 +161,7 @@ public class MicrometerChatMetrics implements ChatMetricsPort {
             case ERROR -> "fallback_error";
             case TIMEOUT -> "fallback_timeout";
             case DISABLED -> "disabled";
+            case UNMAPPED_CLASS -> "fallback_unmapped_class";
         };
     }
 

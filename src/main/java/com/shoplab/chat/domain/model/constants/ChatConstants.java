@@ -33,6 +33,8 @@ public final class ChatConstants {
     public static final String INTENT_CLASSIFICATIONS_METRIC = "shoplab.chat.intent.classifications";
     public static final String INTENT_FILTER_RELAXATIONS_METRIC = "shoplab.chat.intent.filter.relaxations";
     public static final String INTENT_CLASSIFICATION_DURATION_METRIC = "shoplab.chat.intent.classification.duration";
+    public static final String INTENT_CLASSIFIER_CALLS_METRIC = "shoplab.chat.intent.classifier.calls";
+    public static final String RESULT_TAG = "result";
     public static final String INTENT_TAG = "intent";
     public static final String CLASSIFIER_TAG = "classifier";
     public static final String QUERY_REWRITE_DURATION_METRIC = "shoplab.chat.query.rewrite.duration";
