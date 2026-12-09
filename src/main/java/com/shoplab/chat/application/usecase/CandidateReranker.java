@@ -7,6 +7,7 @@ import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.RerankOutcome;
 import com.shoplab.chat.domain.model.RerankedCandidate;
 import com.shoplab.chat.domain.model.enums.RerankFallbackReason;
+import java.io.Serial;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -109,6 +110,7 @@ public class CandidateReranker {
     /** The reranker answered with a ranking that cannot be used. */
     private static final class InvalidRankingException extends RuntimeException {
 
+        @Serial
         private static final long serialVersionUID = 1L;
 
         InvalidRankingException() {
