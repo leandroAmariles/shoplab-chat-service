@@ -27,6 +27,7 @@ shoplab:
     gateway:
       primary-model: ${SHOPLAB_CHAT_GATEWAY_PRIMARY_MODEL:chat}
       request-timeout: ${SHOPLAB_CHAT_GATEWAY_REQUEST_TIMEOUT:60s}
+      product-temperature: ${SHOPLAB_CHAT_GATEWAY_PRODUCT_TEMPERATURE:0.2}
     rag:
       top-k: ${SHOPLAB_CHAT_RAG_TOP_K:4}
       similarity-threshold: ${SHOPLAB_CHAT_RAG_SIMILARITY_THRESHOLD:0.6}

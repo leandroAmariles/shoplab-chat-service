@@ -96,6 +96,7 @@ public class GatewayChatAdapter implements ChatModelPort, SmallTalkModelPort {
     private final SmallTalkProperties smallTalk;
     private final ToolCallbackComposer tools;
     private final String primaryModel;
+    private final double productTemperature;
 
     public GatewayChatAdapter(ChatModel chatModel, PromptCatalogPort prompts, ToolCallbackComposer tools,
             GatewayProperties gateway, SmallTalkProperties smallTalk) {
@@ -104,14 +105,36 @@ public class GatewayChatAdapter implements ChatModelPort, SmallTalkModelPort {
         this.smallTalk = smallTalk;
         this.tools = tools;
         this.primaryModel = gateway.primaryModel();
+        this.productTemperature = gateway.productTemperature();
     }
 
     /** Any failure of the model is a typed exception; the use case decides what it means for the stream. */
     @Override
     public Flux<String> streamAnswer(String message, List<ConversationTurn> history, List<ContextFragment> context) {
-        List<PromptName> needed = List.of(PromptName.CHAT_SYSTEM,
-                context.isEmpty() ? PromptName.EMPTY_CONTEXT : PromptName.CONTEXT);
-        return generate(needed, resolved -> messages(message, history, context, resolved), true);
+        Instructions instructions = instructionsFor(context);
+        return generate(List.of(instructions.system(), instructions.user()),
+                resolved -> messages(message, history, context, resolved.get(instructions.system()),
+                        resolved.get(instructions.user())),
+                true, instructions.temperature());
+    }
+
+    /**
+     * A turn whose context is only catalog products has its own instructions and a low temperature (LAB-144): with the
+     * general ones the small local model answered with the citation numbers alone. Any other turn, mixed ones included,
+     * is asked for as before, so the answers about the policies do not move.
+     */
+    private Instructions instructionsFor(List<ContextFragment> context) {
+        if (context.isEmpty()) {
+            return new Instructions(PromptName.CHAT_SYSTEM, PromptName.EMPTY_CONTEXT, null);
+        }
+        if (context.stream().allMatch(ContextFragment::isCatalogProduct)) {
+            return new Instructions(PromptName.CHAT_SYSTEM_PRODUCTS, PromptName.CONTEXT_PRODUCTS, productTemperature);
+        }
+        return new Instructions(PromptName.CHAT_SYSTEM, PromptName.CONTEXT, null);
+    }
+
+    /** The prompts of a turn and its temperature, {@code null} to leave the one of the gateway. */
+    private record Instructions(PromptName system, PromptName user, Double temperature) {
     }
 
     /**
@@ -124,7 +147,7 @@ public class GatewayChatAdapter implements ChatModelPort, SmallTalkModelPort {
             String instructions = resolved.get(PromptName.SMALL_TALK).text()
                     .replace(SmallTalkConstants.TOPICS_PLACEHOLDER, smallTalk.topics());
             return List.of(new SystemMessage(instructions), new UserMessage(PromptData.wrap(message)));
-        }, false);
+        }, false, null);
     }
 
     /**
@@ -132,13 +155,14 @@ public class GatewayChatAdapter implements ChatModelPort, SmallTalkModelPort {
      * @param promptMessages builds the messages from the prompts the turn took when it started
      */
     private Flux<String> generate(List<PromptName> needed,
-            Function<Map<PromptName, ResolvedPrompt>, List<Message>> promptMessages, boolean withTools) {
+            Function<Map<PromptName, ResolvedPrompt>, List<Message>> promptMessages, boolean withTools,
+            Double temperature) {
         return Flux.deferContextual(reactorContext -> {
             PromptOverrides overrides = reactorContext.<PromptOverrides>getOrEmpty(PromptConstants.OVERRIDES_CONTEXT_KEY)
                     .orElse(PromptOverrides.NONE);
             return resolve(needed, overrides)
                     .flatMapMany(resolved -> generate(reactorContext, needed, resolved, !overrides.isEmpty(),
-                            promptMessages.apply(resolved), withTools));
+                            promptMessages.apply(resolved), withTools, temperature));
         });
     }
 
@@ -157,12 +181,12 @@ public class GatewayChatAdapter implements ChatModelPort, SmallTalkModelPort {
 
     private Flux<String> generate(ContextView reactorContext, List<PromptName> needed,
             Map<PromptName, ResolvedPrompt> resolved, boolean overridden, List<Message> messages,
-            boolean withTools) {
+            boolean withTools, Double temperature) {
         TurnTrace trace = reactorContext.getOrDefault(TracingConstants.TURN_TRACE_KEY, TurnTrace.NONE);
         String conversationId = reactorContext.getOrDefault(GatewayConstants.CONVERSATION_ID_CONTEXT_KEY, null);
         String requestId = reactorContext.getOrDefault(GatewayHeaders.REQUEST_ID_CONTEXT_KEY, null);
         List<ToolCallback> callbacks = withTools ? tools.compose(trace) : List.of();
-        ChatOptions options = requestOptions(callbacks, conversationId, requestId);
+        ChatOptions options = requestOptions(callbacks, conversationId, requestId, temperature);
         Prompt prompt = options == null ? new Prompt(messages) : new Prompt(messages, options);
         announcePrompts(trace, needed, resolved, overridden);
         GenerationScope generation = startGeneration(trace, messages);
@@ -273,27 +297,27 @@ public class GatewayChatAdapter implements ChatModelPort, SmallTalkModelPort {
      * so nothing said before can replace the rules), and the current question with its context.
      */
     private List<Message> messages(String message, List<ConversationTurn> history, List<ContextFragment> context,
-            Map<PromptName, ResolvedPrompt> resolved) {
+            ResolvedPrompt system, ResolvedPrompt user) {
         List<Message> messages = new ArrayList<>();
-        messages.add(new SystemMessage(resolved.get(PromptName.CHAT_SYSTEM).text()));
+        messages.add(new SystemMessage(system.text()));
         for (ConversationTurn turn : history) {
             messages.add(new UserMessage(PromptData.wrap(turn.question())));
             messages.add(new AssistantMessage(PromptData.neutralize(turn.answer())));
         }
-        messages.add(new UserMessage(userText(message, context, resolved)));
+        messages.add(new UserMessage(userText(message, context, user)));
         return messages;
     }
 
     /** Without context the question goes in the empty-context template; with it, in the context template. */
-    private String userText(String message, List<ContextFragment> context, Map<PromptName, ResolvedPrompt> resolved) {
+    private String userText(String message, List<ContextFragment> context, ResolvedPrompt user) {
         String delimited = PromptData.wrap(message);
         if (context.isEmpty()) {
-            return resolved.get(PromptName.EMPTY_CONTEXT).text().replace(ChatConstants.QUERY_PLACEHOLDER, delimited);
+            return user.text().replace(ChatConstants.QUERY_PLACEHOLDER, delimited);
         }
         List<Document> documents = IntStream.range(0, context.size())
                 .mapToObj(index -> toDocument(index + 1, context.get(index)))
                 .toList();
-        return PromptRenderer.render(resolved.get(PromptName.CONTEXT).text(),
+        return PromptRenderer.render(user.text(),
                 Map.of(QUERY_VARIABLE, delimited, CONTEXT_VARIABLE, formatDocuments(documents)));
     }
 
@@ -329,9 +353,10 @@ public class GatewayChatAdapter implements ChatModelPort, SmallTalkModelPort {
      * conversation and request ids for the gateway) goes on a copy of the defaults. {@code null} when there is
      * nothing to add.
      */
-    private ChatOptions requestOptions(List<ToolCallback> callbacks, String conversationId, String requestId) {
+    private ChatOptions requestOptions(List<ToolCallback> callbacks, String conversationId, String requestId,
+            Double temperature) {
         boolean correlated = conversationId != null || requestId != null;
-        if (callbacks.isEmpty() && !correlated) {
+        if (callbacks.isEmpty() && !correlated && temperature == null) {
             return null;
         }
         if (chatModel.getOptions() instanceof OpenAiChatOptions defaults) {
@@ -344,6 +369,9 @@ public class GatewayChatAdapter implements ChatModelPort, SmallTalkModelPort {
             }
             if (!callbacks.isEmpty()) {
                 builder.toolCallbacks(callbacks);
+            }
+            if (temperature != null) {
+                builder.temperature(temperature);
             }
             return builder.build();
         }

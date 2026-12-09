@@ -157,6 +157,45 @@ class GatewayChatAdapterTests {
                 .withRequestBody(matchingJsonPath("$.messages[1].content", containing("Cita los fragmentos"))));
     }
 
+    // --- answers about catalog products (LAB-144) ---
+
+    private static final ContextFragment PRODUCT = new ContextFragment("catalog:olist", "Perfumery",
+            "Ref. e7ca7e33", 1, "Precio de referencia: 9.99 BRL.", 0.6);
+
+    @Test
+    void withOnlyCatalogProductsTheProductInstructionsGoWithALowTemperature() {
+        GatewayStubs.stubAnyChat(ollama, GatewayStubs.streaming(GatewayStubs.body("ok")));
+
+        StepVerifier.create(adapter.streamAnswer("Quiero un perfume", List.of(), List.of(PRODUCT)))
+                .expectNext("ok").verifyComplete();
+
+        ollama.verify(postRequestedFor(urlEqualTo(GatewayStubs.CHAT_PATH))
+                .withRequestBody(matchingJsonPath("$.messages[0].content",
+                        containing("un número nunca es una respuesta por sí solo")))
+                .withRequestBody(matchingJsonPath("$.messages[1].content",
+                        containing("ni respondas solo con números")))
+                .withRequestBody(matchingJsonPath("$.messages[1].content", containing("[1] Perfumery")))
+                .withRequestBody(matchingJsonPath("$.temperature", equalTo("0.2"))));
+    }
+
+    /** The change for products must not move the answers about policies: their request is the one of before. */
+    @Test
+    void anyOtherContextKeepsTheGeneralInstructionsAndSendsNoTemperature() {
+        List<ContextFragment> mixed = List.of(PRODUCT, RETURNS_CONTEXT.get(0));
+        for (List<ContextFragment> context : List.of(RETURNS_CONTEXT, mixed)) {
+            ollama.resetAll();
+            GatewayStubs.stubAnyChat(ollama, GatewayStubs.streaming(GatewayStubs.body("ok")));
+
+            StepVerifier.create(adapter.streamAnswer("q", List.of(), context)).expectNext("ok").verifyComplete();
+
+            assertThat(ollama.findAll(postRequestedFor(urlEqualTo(GatewayStubs.CHAT_PATH))))
+                    .singleElement()
+                    .satisfies(request -> assertThat(request.getBodyAsString())
+                            .contains("You are the test assistant", "Cita los fragmentos")
+                            .doesNotContain("\"temperature\""));
+        }
+    }
+
     @Test
     void withoutContextTheUserMessageUsesTheEmptyContextTemplateAndKeepsTheQuestion() {
         GatewayStubs.stubAnyChat(ollama, GatewayStubs.streaming(GatewayStubs.body("ok")));

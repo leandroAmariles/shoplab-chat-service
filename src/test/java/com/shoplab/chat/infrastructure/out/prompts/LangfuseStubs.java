@@ -54,12 +54,14 @@ public final class LangfuseStubs {
                 .willReturn(aResponse().withStatus(status)));
     }
 
-    /** The four prompts of a label with valid texts that say their version. */
+    /** Every prompt of a label with valid texts that say their version. */
     public static void allValid(WireMockExtension langfuse, int version) {
         text(langfuse, PromptName.CHAT_SYSTEM, "label", "production", version, systemText(version));
         text(langfuse, PromptName.SMALL_TALK, "label", "production", version, smallTalkText(version));
         text(langfuse, PromptName.CONTEXT, "label", "production", version, contextText(version));
         text(langfuse, PromptName.EMPTY_CONTEXT, "label", "production", version, emptyContextText(version));
+        text(langfuse, PromptName.CHAT_SYSTEM_PRODUCTS, "label", "production", version, systemText(version));
+        text(langfuse, PromptName.CONTEXT_PRODUCTS, "label", "production", version, contextText(version));
     }
 
     public static String systemText(int version) {

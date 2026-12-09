@@ -31,6 +31,8 @@ class AssistantSettingsApiAdapterTests {
 
     private static Map<PromptName, PromptReference> langfuseVersions() {
         return Map.of(
+                PromptName.CHAT_SYSTEM_PRODUCTS, PromptReference.langfuse(PromptName.CHAT_SYSTEM_PRODUCTS, 4),
+                PromptName.CONTEXT_PRODUCTS, PromptReference.defaultValue(PromptName.CONTEXT_PRODUCTS),
                 PromptName.CHAT_SYSTEM, PromptReference.langfuse(PromptName.CHAT_SYSTEM, 3),
                 PromptName.SMALL_TALK, PromptReference.langfuse(PromptName.SMALL_TALK, 1),
                 PromptName.CONTEXT, PromptReference.langfuse(PromptName.CONTEXT, 2),
@@ -48,7 +50,9 @@ class AssistantSettingsApiAdapterTests {
                 new ServedPrompt("chat-system", 3, "LANGFUSE"),
                 new ServedPrompt("chat-small-talk", 1, "LANGFUSE"),
                 new ServedPrompt("chat-context", 2, "LANGFUSE"),
-                new ServedPrompt("chat-empty-context", null, "DEFAULT"));
+                new ServedPrompt("chat-empty-context", null, "DEFAULT"),
+                new ServedPrompt("chat-system-products", 4, "LANGFUSE"),
+                new ServedPrompt("chat-context-products", null, "DEFAULT"));
     }
 
     @Test

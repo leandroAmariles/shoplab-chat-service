@@ -4,6 +4,9 @@ import java.util.Set;
 
 public final class ChatConstants {
 
+    /** How the source of a fragment starts when it is a product of the catalog and not a document. */
+    public static final String CATALOG_SOURCE_PREFIX = "catalog:";
+
     public static final String SOURCES_EVENT = "sources";
     public static final String TOKEN_EVENT = "token";
     public static final String DONE_EVENT = "done";

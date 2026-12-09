@@ -72,7 +72,7 @@ class PromptRefresherTests {
     }
 
     @Test
-    void loadsTheFourPromptsBeforeTheApplicationIsReadyAndSchedulesTheRefresh() {
+    void loadsEveryPromptBeforeTheApplicationIsReadyAndSchedulesTheRefresh() {
         LangfuseStubs.allValid(langfuse, 2);
         PromptProperties properties = LangfuseStubs.properties(langfuse, REQUEST_TIMEOUT);
         CachedPromptCatalog catalog = catalogOf(client(properties));
@@ -151,6 +151,8 @@ class PromptRefresherTests {
         LangfuseStubs.text(langfuse, PromptName.CHAT_SYSTEM, "label", "production", 1, "Sistema");
         LangfuseStubs.text(langfuse, PromptName.SMALL_TALK, "label", "production", 1, "Hola {topics}");
         LangfuseStubs.text(langfuse, PromptName.CONTEXT, "label", "production", 1, "{context} {query}");
+        LangfuseStubs.text(langfuse, PromptName.CHAT_SYSTEM_PRODUCTS, "label", "production", 1, "Sistema");
+        LangfuseStubs.text(langfuse, PromptName.CONTEXT_PRODUCTS, "label", "production", 1, "{context} {query}");
         LangfuseStubs.notFound(langfuse, PromptName.EMPTY_CONTEXT, "label", "production");
         LangfuseStubs.notFound(langfuse, PromptName.EMPTY_CONTEXT, "label", "latest");
         langfuse.stubFor(post(urlPathEqualTo(PROMPTS_PATH)).willReturn(aResponse().withStatus(201)));

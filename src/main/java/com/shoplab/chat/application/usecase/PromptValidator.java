@@ -45,7 +45,8 @@ public final class PromptValidator {
                 return Optional.of(PromptRejection.MISSING_PLACEHOLDER);
             }
         }
-        if (name == PromptName.CONTEXT && !isRenderable(text)) {
+        boolean template = name == PromptName.CONTEXT || name == PromptName.CONTEXT_PRODUCTS;
+        if (template && !isRenderable(text)) {
             return Optional.of(PromptRejection.NOT_RENDERABLE);
         }
         return Optional.empty();
