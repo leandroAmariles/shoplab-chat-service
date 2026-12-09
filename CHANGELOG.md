@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.1...v0.4.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **chat:** [LAB-144] answer product questions with sentences, not citation numbers ([#19](https://github.com/leandroAmariles/shoplab-chat-service/issues/19)) ([5882c7e](https://github.com/leandroAmariles/shoplab-chat-service/commit/5882c7ea8d494748e0770233b576c5141c4cc009))
+
 ## [0.4.1](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.0...v0.4.1) (2026-12-07)
 
 
