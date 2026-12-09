@@ -228,7 +228,7 @@ public class RuleBasedIntentClassifier implements IntentClassifierPort {
     private static String singularize(String words) {
         StringBuilder singular = new StringBuilder(words.length());
         for (String word : words.split(" ")) {
-            if (singular.length() > 0) {
+            if (!singular.isEmpty()) {
                 singular.append(' ');
             }
             boolean plural = word.length() > 3 && word.endsWith("s");
