@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.2...v0.4.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **chat:** [LAB-145] route sales questions to the product catalog ([#21](https://github.com/leandroAmariles/shoplab-chat-service/issues/21)) ([a611298](https://github.com/leandroAmariles/shoplab-chat-service/commit/a6112980704edfff23342ec7506e774bb0ff81c8))
+
 ## [0.4.2](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.1...v0.4.2) (2026-12-09)
 
 
