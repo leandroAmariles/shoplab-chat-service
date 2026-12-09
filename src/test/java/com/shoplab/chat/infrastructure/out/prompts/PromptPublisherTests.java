@@ -17,11 +17,15 @@ import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.web.reactive.function.client.WebClient;
 
 /** The seeding creates only what does not exist and is safe to repeat (FR-005). */
+@ExtendWith(OutputCaptureExtension.class)
 class PromptPublisherTests {
 
     private static final String PROMPTS_PATH = "/api/public/v2/prompts";
@@ -124,5 +128,29 @@ class PromptPublisherTests {
                 .withQueryParam("label", equalTo("production")));
         assertThat(langfuse.findAll(getRequestedFor(urlPathEqualTo(LangfuseStubs.path(PromptName.CHAT_SYSTEM)))))
                 .hasSize(1);
+    }
+
+    @Test
+    void aFailedCreationIsReportedAsRetriedAtTheNextRefreshAndNotAtTheNextStart(CapturedOutput output) {
+        LangfuseStubs.notFound(langfuse, PromptName.CHAT_SYSTEM, "label", "latest");
+        langfuse.stubFor(post(urlPathEqualTo(PROMPTS_PATH)).willReturn(aResponse().withStatus(500)));
+
+        publish(PromptName.CHAT_SYSTEM);
+
+        assertThat(output.getOut()).contains("Prompt could not be published").contains("next refresh")
+                .doesNotContain("next start");
+    }
+
+    @Test
+    void aCreationThatKeepsFailingWarnsOnceAnIntervalForEachPrompt(CapturedOutput output) {
+        LangfuseStubs.notFound(langfuse, PromptName.CHAT_SYSTEM, "label", "latest");
+        LangfuseStubs.notFound(langfuse, PromptName.CONTEXT, "label", "latest");
+        langfuse.stubFor(post(urlPathEqualTo(PROMPTS_PATH)).willReturn(aResponse().withStatus(500)));
+
+        publish(PromptName.CHAT_SYSTEM, PromptName.CONTEXT);
+        publish(PromptName.CHAT_SYSTEM, PromptName.CONTEXT);
+        publish(PromptName.CHAT_SYSTEM);
+
+        assertThat(output.getOut().split("Prompt could not be published", -1).length - 1).isEqualTo(2);
     }
 }
