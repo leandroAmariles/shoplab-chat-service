@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.4](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.3...v0.4.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **chat:** [LAB-146] publish the missing prompts in every refresh pass ([#23](https://github.com/leandroAmariles/shoplab-chat-service/issues/23)) ([7a8f3fd](https://github.com/leandroAmariles/shoplab-chat-service/commit/7a8f3fd2c94121beec38a0009bf583f934fc28bc))
+
 ## [0.4.3](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.2...v0.4.3) (2026-12-09)
 
 
