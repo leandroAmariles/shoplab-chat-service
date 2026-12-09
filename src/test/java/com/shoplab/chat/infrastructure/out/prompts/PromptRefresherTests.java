@@ -1,7 +1,9 @@
 package com.shoplab.chat.infrastructure.out.prompts;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
@@ -35,6 +37,7 @@ class PromptRefresherTests {
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofMillis(400);
     private static final Duration INTERVAL = Duration.ofSeconds(30);
+    private static final Duration WAIT = Duration.ofSeconds(5);
     private static final String PROMPTS_PATH = "/api/public/v2/prompts";
 
     @RegisterExtension
@@ -171,6 +174,148 @@ class PromptRefresherTests {
         PromptProperties properties = LangfuseStubs.properties(langfuse, REQUEST_TIMEOUT);
 
         refresher(properties, false, catalogOf(client(properties))).run(null);
+
+        langfuse.verify(0, postRequestedFor(urlPathEqualTo(PROMPTS_PATH)));
+    }
+
+    private void missing(PromptName name) {
+        LangfuseStubs.notFound(langfuse, name, "label", "production");
+        LangfuseStubs.notFound(langfuse, name, "label", "latest");
+    }
+
+    private void creationAnswers(int status) {
+        langfuse.stubFor(post(urlPathEqualTo(PROMPTS_PATH)).willReturn(aResponse().withStatus(status)));
+    }
+
+    private void creationOf(PromptName name, int status) {
+        langfuse.stubFor(post(urlPathEqualTo(PROMPTS_PATH))
+                .withRequestBody(matchingJsonPath("$.name", equalTo(name.langfuseName())))
+                .willReturn(aResponse().withStatus(status)));
+    }
+
+    @Test
+    void aLangfuseThatWasDownAtStartIsSeededAtTheNextRefreshWithoutARestart() {
+        langfuse.stubFor(get(urlPathMatching(PROMPTS_PATH + "/.*")).willReturn(aResponse().withStatus(500)));
+        PromptProperties properties = LangfuseStubs.properties(langfuse, REQUEST_TIMEOUT);
+        CachedPromptCatalog catalog = catalogOf(client(properties));
+        PromptRefresher refresher = refresher(properties, true, catalog);
+        refresher.run(null);
+        Runnable refresh = scheduledTask();
+        langfuse.verify(0, postRequestedFor(urlPathEqualTo(PROMPTS_PATH)));
+        assertThat(catalog.current(PromptName.CONTEXT_PRODUCTS).reference().isDefault()).isTrue();
+
+        langfuse.resetAll();
+        LangfuseStubs.allValid(langfuse, 1);
+        missing(PromptName.CONTEXT_PRODUCTS);
+        creationAnswers(201);
+        refresh.run();
+
+        await().atMost(WAIT).untilAsserted(() -> langfuse.verify(1, postRequestedFor(urlPathEqualTo(PROMPTS_PATH))
+                .withRequestBody(matchingJsonPath("$.name", equalTo("chat-context-products")))));
+        langfuse.resetAll();
+        LangfuseStubs.allValid(langfuse, 1);
+        await().atMost(WAIT).untilAsserted(() -> {
+            refresher.pass().block(WAIT);
+            for (PromptName name : PromptName.values()) {
+                assertThat(catalog.current(name).reference().isDefault()).isFalse();
+            }
+        });
+        langfuse.verify(0, postRequestedFor(urlPathEqualTo(PROMPTS_PATH)));
+    }
+
+    @Test
+    void aLangfuseThatStaysDownIsNeverTakenForAMissingPrompt() {
+        langfuse.stubFor(get(urlPathMatching(PROMPTS_PATH + "/.*")).willReturn(aResponse().withStatus(500)));
+        creationAnswers(201);
+        PromptProperties properties = LangfuseStubs.properties(langfuse, REQUEST_TIMEOUT);
+        PromptRefresher refresher = refresher(properties, true, catalogOf(client(properties)));
+
+        refresher.pass().block(WAIT);
+        refresher.pass().block(WAIT);
+
+        langfuse.verify(0, postRequestedFor(urlPathEqualTo(PROMPTS_PATH)));
+    }
+
+    @Test
+    void aRejectedCreationDoesNotStopTheServiceAndOnlyThePendingOnesAreTriedAgain() {
+        LangfuseStubs.allValid(langfuse, 1);
+        missing(PromptName.CHAT_SYSTEM_PRODUCTS);
+        missing(PromptName.CONTEXT_PRODUCTS);
+        creationOf(PromptName.CHAT_SYSTEM_PRODUCTS, 201);
+        creationOf(PromptName.CONTEXT_PRODUCTS, 500);
+        PromptProperties properties = LangfuseStubs.properties(langfuse, REQUEST_TIMEOUT);
+        PromptRefresher refresher = refresher(properties, true, catalogOf(client(properties)));
+
+        refresher.pass().block(WAIT);
+
+        langfuse.verify(2, postRequestedFor(urlPathEqualTo(PROMPTS_PATH)));
+        langfuse.resetAll();
+        LangfuseStubs.allValid(langfuse, 1);
+        missing(PromptName.CONTEXT_PRODUCTS);
+        creationAnswers(201);
+
+        refresher.pass().block(WAIT);
+
+        langfuse.verify(1, postRequestedFor(urlPathEqualTo(PROMPTS_PATH)));
+        langfuse.verify(1, postRequestedFor(urlPathEqualTo(PROMPTS_PATH))
+                .withRequestBody(matchingJsonPath("$.name", equalTo("chat-context-products"))));
+    }
+
+    @Test
+    void twoOverlappingPassesCreateASingleVersion() {
+        LangfuseStubs.allValid(langfuse, 1);
+        missing(PromptName.CONTEXT_PRODUCTS);
+        langfuse.stubFor(post(urlPathEqualTo(PROMPTS_PATH)).willReturn(aResponse().withFixedDelay(800).withStatus(201)));
+        PromptProperties properties = LangfuseStubs.properties(langfuse, REQUEST_TIMEOUT);
+        PromptRefresher refresher = refresher(properties, true, catalogOf(client(properties)));
+
+        refresher.refreshInBackground();
+        refresher.refreshInBackground();
+
+        await().during(Duration.ofSeconds(1)).atMost(WAIT).untilAsserted(() ->
+                langfuse.verify(1, postRequestedFor(urlPathEqualTo(PROMPTS_PATH))));
+    }
+
+    @Test
+    void passesThatFindEveryPromptNeverCreateAVersion() {
+        LangfuseStubs.allValid(langfuse, 1);
+        creationAnswers(201);
+        PromptProperties properties = LangfuseStubs.properties(langfuse, REQUEST_TIMEOUT);
+        PromptRefresher refresher = refresher(properties, true, catalogOf(client(properties)));
+
+        refresher.pass().block(WAIT);
+        refresher.pass().block(WAIT);
+        refresher.pass().block(WAIT);
+
+        langfuse.verify(0, postRequestedFor(urlPathEqualTo(PROMPTS_PATH)));
+    }
+
+    @Test
+    void aPromptThatExistsWithoutTheProductionLabelIsNotPublishedOver() {
+        LangfuseStubs.allValid(langfuse, 1);
+        LangfuseStubs.notFound(langfuse, PromptName.CONTEXT_PRODUCTS, "label", "production");
+        LangfuseStubs.text(langfuse, PromptName.CONTEXT_PRODUCTS, "label", "latest", 3, LangfuseStubs.contextText(3));
+        creationAnswers(201);
+        PromptProperties properties = LangfuseStubs.properties(langfuse, REQUEST_TIMEOUT);
+        PromptRefresher refresher = refresher(properties, true, catalogOf(client(properties)));
+
+        refresher.pass().block(WAIT);
+        refresher.pass().block(WAIT);
+
+        langfuse.verify(0, postRequestedFor(urlPathEqualTo(PROMPTS_PATH)));
+    }
+
+    @Test
+    void withoutPublishMissingNoPassCreatesAnythingEitherAtStartOrLater() {
+        LangfuseStubs.allValid(langfuse, 1);
+        missing(PromptName.CHAT_SYSTEM_PRODUCTS);
+        creationAnswers(201);
+        PromptProperties properties = LangfuseStubs.properties(langfuse, REQUEST_TIMEOUT);
+        PromptRefresher refresher = refresher(properties, false, catalogOf(client(properties)));
+
+        refresher.run(null);
+        refresher.pass().block(WAIT);
+        refresher.pass().block(WAIT);
 
         langfuse.verify(0, postRequestedFor(urlPathEqualTo(PROMPTS_PATH)));
     }

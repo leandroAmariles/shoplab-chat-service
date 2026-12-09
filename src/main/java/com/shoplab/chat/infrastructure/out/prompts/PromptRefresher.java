@@ -11,19 +11,22 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.NonNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import reactor.core.publisher.Mono;
 
 /**
  * Keeps the prompts of the catalog up to date (LAB-85). At start-up it loads the four prompts in parallel and waits as
  * much as the request timeout: the application is not declared ready before, so with a healthy Langfuse the first turn
  * already uses the labelled version, and with Langfuse down the start costs one timeout at most and the chat begins
  * with the default texts. Then it asks again every interval, in the background: that interval is the longest a change
- * of label takes to reach the chat. The seeding of missing prompts runs after the load without holding the start.
+ * of label takes to reach the chat. The seeding of missing prompts runs after each load, at start-up and in every
+ * periodic pass, without holding the start (LAB-146).
  */
 public final class PromptRefresher implements ApplicationRunner, DisposableBean {
 
@@ -36,6 +39,7 @@ public final class PromptRefresher implements ApplicationRunner, DisposableBean 
     private final Duration startupWait;
     private final boolean publishMissing;
     private final ScheduledExecutorService scheduler;
+    private final AtomicBoolean passRunning = new AtomicBoolean();
 
     public PromptRefresher(CachedPromptCatalog catalog, PromptPublisher publisher, Duration refreshInterval,
             Duration requestTimeout, boolean publishMissing) {
@@ -60,30 +64,59 @@ public final class PromptRefresher implements ApplicationRunner, DisposableBean 
     @Override
     public void run(@NonNull ApplicationArguments args) {
         Map<PromptName, RefreshOutcome> outcomes = loadAtStartup();
-        if (publishMissing) {
-            List<PromptName> missing = outcomes.entrySet().stream()
-                    .filter(entry -> entry.getValue() == RefreshOutcome.MISSING)
-                    .map(Map.Entry::getKey)
-                    .toList();
-            if (!missing.isEmpty()) {
-                publisher.publishMissing(missing)
-                        .flatMapIterable(created -> created)
-                        .flatMap(catalog::refresh)
-                        .subscribe(outcome -> { }, error -> LOG.warn("The seeding of the prompts failed: {}",
-                                error.getClass().getSimpleName()));
-            }
-        }
+        guarded(seedMissing(outcomes)).subscribe();
         scheduler.scheduleWithFixedDelay(this::refreshInBackground, refreshInterval.toMillis(),
                 refreshInterval.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * One pass: reads the four prompts and, with the publication of missing prompts on, creates the ones Langfuse
+     * answered "does not exist" for (LAB-146). Every pass does it, so a Langfuse that was down at start-up is seeded as
+     * soon as it answers. Only one pass runs at a time: the one that arrives while another is running is skipped, so two
+     * of them never create the same version.
+     */
+    Mono<Void> pass() {
+        return guarded(Mono.defer(catalog::refreshAll).flatMap(this::seedMissing));
+    }
+
+    private Mono<Void> guarded(Mono<Void> work) {
+        if (!passRunning.compareAndSet(false, true)) {
+            LOG.debug("A pass of the prompts refresh is still running, this one is skipped");
+            return Mono.empty();
+        }
+        return work
+                .onErrorResume(error -> {
+                    LOG.warn("A pass of the prompts refresh ended with an error: {}",
+                            error.getClass().getSimpleName());
+                    return Mono.empty();
+                })
+                .doFinally(signal -> passRunning.set(false));
+    }
+
+    /** Publishes the prompts of the outcomes that Langfuse does not have, and loads the ones it created. */
+    private Mono<Void> seedMissing(Map<PromptName, RefreshOutcome> outcomes) {
+        if (!publishMissing) {
+            return Mono.empty();
+        }
+        List<PromptName> missing = outcomes.entrySet().stream()
+                .filter(entry -> entry.getValue() == RefreshOutcome.MISSING)
+                .map(Map.Entry::getKey)
+                .toList();
+        if (missing.isEmpty()) {
+            return Mono.empty();
+        }
+        return publisher.publishMissing(missing)
+                .flatMapIterable(created -> created)
+                .flatMap(catalog::refresh)
+                .then();
     }
 
     /** One pass of the periodic refresh; a failure of it never stops the next one. */
     void refreshInBackground() {
         try {
-            catalog.refreshAll().subscribe(outcomes -> { },
-                    error -> LOG.warn("A pass of the prompts refresh ended with an error: {}",
-                            error.getClass().getSimpleName()));
+            pass().subscribe();
         } catch (RuntimeException e) {
+            passRunning.set(false);
             LOG.warn("A pass of the prompts refresh could not be started: {}", e.getClass().getSimpleName());
         }
     }
