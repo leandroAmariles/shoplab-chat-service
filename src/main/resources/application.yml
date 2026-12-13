@@ -72,6 +72,11 @@ shoplab:
       relax-inferred-product-category: ${SHOPLAB_CHAT_INTENT_ROUTING_RELAX_INFERRED_PRODUCT_CATEGORY:true}
       relax-explicit-product-filters: ${SHOPLAB_CHAT_INTENT_ROUTING_RELAX_EXPLICIT_PRODUCT_FILTERS:false}
       order-topics: ${SHOPLAB_CHAT_INTENT_ROUTING_ORDER_TOPICS:shipping,returns,payments,warranty}
+      # LAB-121: `rules` (LAB-36) or `model` (ml-service). The rules stay the default until the comparison decides.
+      classifier: ${SHOPLAB_CHAT_INTENT_ROUTING_CLASSIFIER:rules}
+      model-base-url: ${SHOPLAB_CHAT_INTENT_ROUTING_MODEL_BASE_URL:http://localhost:8086}
+      model-confidence-threshold: ${SHOPLAB_CHAT_INTENT_ROUTING_MODEL_CONFIDENCE_THRESHOLD:}
+      llm-model: ${SHOPLAB_CHAT_INTENT_ROUTING_LLM_MODEL:chat}
     prompts:
       enabled: ${SHOPLAB_CHAT_PROMPTS_ENABLED:false}
       base-url: ${SHOPLAB_CHAT_PROMPTS_BASE_URL:http://localhost:3001}

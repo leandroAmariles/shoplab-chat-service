@@ -116,4 +116,84 @@ class IntentFilterMapperTests {
 
         assertThat(plan.relaxedFilter()).isEqualTo(RetrievalFilterCriteria.defaultProduct());
     }
+
+    // --- LAB-121: the threshold of the model and what a fallback keeps of its prediction -------------------------
+
+    private static IntentRoutingProperties modelRouting(Double modelThreshold) {
+        return new IntentRoutingProperties(true, 0.60, 0.45, Duration.ofMillis(200), true, true, true, false,
+                List.of(), com.shoplab.chat.domain.model.enums.ClassifierProvider.MODEL, "http://ml-service:8000",
+                modelThreshold, null);
+    }
+
+    private static IntentClassification predicted(double confidence) {
+        return new IntentClassification(QueryIntent.POLICY, confidence,
+                IntentRoutingConstants.ML_SERVICE_CLASSIFIER_ID, IntentFallbackReason.NONE,
+                new IntentFilterHints(List.of("returns"), "policy", null, null, null, null), "3",
+                com.shoplab.chat.domain.model.enums.ModelIntentClass.POLITICA, QueryIntent.PRODUCT, null);
+    }
+
+    @Test
+    void aConfidenceEqualToTheModelThresholdFilters() {
+        RoutingPlan plan = new IntentFilterMapper(modelRouting(0.70)).map(predicted(0.70), DEFAULT_THRESHOLD);
+
+        assertThat(plan.effectiveClassification().isFallback()).isFalse();
+        assertThat(plan.initialFilter().topics()).containsExactly("returns");
+    }
+
+    @Test
+    void aConfidenceJustBelowTheModelThresholdFallsBackToTheKnowledgeSearch() {
+        RoutingPlan plan = new IntentFilterMapper(modelRouting(0.70)).map(predicted(0.69), DEFAULT_THRESHOLD);
+
+        assertThat(plan.effectiveClassification().fallbackReason()).isEqualTo(IntentFallbackReason.LOW_CONFIDENCE);
+        assertThat(plan.initialFilter()).isEqualTo(RetrievalFilterCriteria.defaultKnowledge());
+        assertThat(plan.relaxedFilter()).isNull();
+    }
+
+    @Test
+    void theSharedThresholdRulesWhenTheModelHasNoneOfItsOwn() {
+        IntentFilterMapper mapper = new IntentFilterMapper(modelRouting(null));
+
+        assertThat(mapper.map(predicted(0.60), DEFAULT_THRESHOLD).effectiveClassification().isFallback()).isFalse();
+        assertThat(mapper.map(predicted(0.59), DEFAULT_THRESHOLD).effectiveClassification().isFallback()).isTrue();
+    }
+
+    @Test
+    void theModelThresholdDoesNotTouchTheRules() {
+        IntentRoutingProperties rules = new IntentRoutingProperties(true, 0.60, 0.45, Duration.ofMillis(200), true,
+                true, true, false, List.of(), com.shoplab.chat.domain.model.enums.ClassifierProvider.RULES, null,
+                0.95, null);
+
+        RoutingPlan plan = new IntentFilterMapper(rules).map(predicted(0.70), DEFAULT_THRESHOLD);
+
+        assertThat(plan.effectiveClassification().isFallback()).isFalse();
+    }
+
+    @Test
+    void aFallbackKeepsWhatTheModelPredicted() {
+        RoutingPlan plan = new IntentFilterMapper(modelRouting(0.90)).map(predicted(0.50), DEFAULT_THRESHOLD);
+
+        IntentClassification effective = plan.effectiveClassification();
+        assertThat(effective.fallbackReason()).isEqualTo(IntentFallbackReason.LOW_CONFIDENCE);
+        assertThat(effective.confidence()).isEqualTo(0.50);
+        assertThat(effective.classifierId()).isEqualTo(IntentRoutingConstants.ML_SERVICE_CLASSIFIER_ID);
+        assertThat(effective.modelVersion()).isEqualTo("3");
+        assertThat(effective.predictedClass())
+                .isEqualTo(com.shoplab.chat.domain.model.enums.ModelIntentClass.POLITICA);
+        assertThat(effective.hints()).isEqualTo(IntentFilterHints.empty());
+    }
+
+    @Test
+    void aClassWithoutAFilterGoesToTheKnowledgeSearchWithItsReason() {
+        IntentClassification escalation = new IntentClassification(QueryIntent.POLICY, 0.95,
+                IntentRoutingConstants.ML_SERVICE_CLASSIFIER_ID, IntentFallbackReason.UNMAPPED_CLASS,
+                IntentFilterHints.empty(), "3", com.shoplab.chat.domain.model.enums.ModelIntentClass.ESCALADO,
+                null, null);
+
+        RoutingPlan plan = new IntentFilterMapper(modelRouting(0.70)).map(escalation, DEFAULT_THRESHOLD);
+
+        assertThat(plan.initialFilter()).isEqualTo(RetrievalFilterCriteria.defaultKnowledge());
+        assertThat(plan.effectiveClassification().fallbackReason()).isEqualTo(IntentFallbackReason.UNMAPPED_CLASS);
+        assertThat(plan.effectiveClassification().predictedClass())
+                .isEqualTo(com.shoplab.chat.domain.model.enums.ModelIntentClass.ESCALADO);
+    }
 }

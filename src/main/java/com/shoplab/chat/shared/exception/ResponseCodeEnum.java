@@ -32,6 +32,8 @@ public enum ResponseCodeEnum {
     FEEDBACK_NOT_NEGATIVE("SLHD_CHAT_00015", HttpStatus.UNPROCESSABLE_CONTENT,
             "Only negative feedback can be promoted to a golden case"),
     // The documents moved to retrieval-service (LAB-129); the code stays for any request body over the limit,
+    INVALID_PREVIEW_CLASSIFIER("SLHD_CHAT_00016", HttpStatus.BAD_REQUEST,
+            "The classifier of the preview must be none, rules, model or llm"),
     // which the global handler has always answered with it.
     DOCUMENT_TOO_LARGE("SLHD_RETR_00002", HttpStatus.CONTENT_TOO_LARGE, "The document is too large"),
     DATABASE_UNAVAILABLE("SLHD_DBAS_00001", HttpStatus.SERVICE_UNAVAILABLE, "The database is not available"),

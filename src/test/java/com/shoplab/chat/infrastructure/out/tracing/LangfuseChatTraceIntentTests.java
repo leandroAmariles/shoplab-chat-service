@@ -136,4 +136,79 @@ class LangfuseChatTraceIntentTests {
                 span("retrieval"), LangfuseAttributes.observationMetadata("filter_source_type"));
         assertThat(metadataOfIntent).doesNotContain("zapatillas");
     }
+
+    // --- LAB-121 -----------------------------------------------------------------------------------------------
+
+    private static IntentClassification fromModel(IntentFallbackReason reason, QueryIntent intent, double confidence,
+            com.shoplab.chat.domain.model.enums.ModelIntentClass predicted) {
+        return new IntentClassification(intent, confidence, "ml-service", reason, IntentFilterHints.empty(), "3",
+                predicted, null, null);
+    }
+
+    @Test
+    void theVersionOfTheModelAndTheClassItPredictedAreRecordedWhenItAnswered() {
+        run(turn -> {
+            turn.intentRouting(fromModel(IntentFallbackReason.NONE, QueryIntent.ORDER, 0.9,
+                    com.shoplab.chat.domain.model.enums.ModelIntentClass.PEDIDO));
+            turn.retrieval(retrieval(), Duration.ofMillis(10));
+            return answer();
+        });
+
+        SpanData root = span("chat-turn");
+        assertThat(attr(root, LangfuseAttributes.traceMetadata("intent_model_version"))).isEqualTo("3");
+        assertThat(attr(root, LangfuseAttributes.traceMetadata("intent_predicted"))).isEqualTo("pedido");
+        assertThat(attr(root, LangfuseAttributes.traceMetadata("intent_classifier"))).isEqualTo("ml-service");
+        assertThat(attr(root, LangfuseAttributes.traceMetadata("intent"))).isEqualTo("order");
+    }
+
+    @Test
+    void aLowConfidenceAndAnUnmappedClassKeepWhatTheModelSaid() {
+        run(turn -> {
+            turn.intentRouting(fromModel(IntentFallbackReason.LOW_CONFIDENCE, QueryIntent.POLICY, 0.4,
+                    com.shoplab.chat.domain.model.enums.ModelIntentClass.POLITICA));
+            return answer();
+        });
+        SpanData lowConfidence = span("chat-turn");
+        assertThat(attr(lowConfidence, LangfuseAttributes.traceMetadata("intent_fallback")))
+                .isEqualTo("low_confidence");
+        assertThat(attr(lowConfidence, LangfuseAttributes.traceMetadata("intent_predicted"))).isEqualTo("politica");
+        exporter.reset();
+
+        run(turn -> {
+            turn.intentRouting(fromModel(IntentFallbackReason.UNMAPPED_CLASS, QueryIntent.POLICY, 0.95,
+                    com.shoplab.chat.domain.model.enums.ModelIntentClass.ESCALADO));
+            return answer();
+        });
+        SpanData unmapped = span("chat-turn");
+        assertThat(attr(unmapped, LangfuseAttributes.traceMetadata("intent_fallback"))).isEqualTo("unmapped_class");
+        assertThat(attr(unmapped, LangfuseAttributes.traceMetadata("intent_predicted"))).isEqualTo("escalado");
+        assertThat(attr(unmapped, LangfuseAttributes.traceMetadata("intent_model_version"))).isEqualTo("3");
+    }
+
+    @Test
+    void aTimeoutOrAnErrorLeavesTheModelAttributesOut() {
+        run(turn -> {
+            turn.intentRouting(new IntentClassification(QueryIntent.POLICY, 0.0, "unknown",
+                    IntentFallbackReason.ERROR, IntentFilterHints.empty()));
+            return answer();
+        });
+
+        SpanData root = span("chat-turn");
+        assertThat(attr(root, LangfuseAttributes.traceMetadata("intent_model_version"))).isNull();
+        assertThat(attr(root, LangfuseAttributes.traceMetadata("intent_predicted"))).isNull();
+        assertThat(attr(root, LangfuseAttributes.traceMetadata("intent_fallback"))).isEqualTo("error");
+    }
+
+    @Test
+    void theRulesClassifierTraceIsTheOneOfBeforeLab121() {
+        run(turn -> {
+            turn.intentRouting(new IntentClassification(QueryIntent.PRODUCT, 0.85, "rule-based-v1",
+                    IntentFallbackReason.NONE, IntentFilterHints.empty()));
+            return answer();
+        });
+
+        SpanData root = span("chat-turn");
+        assertThat(attr(root, LangfuseAttributes.traceMetadata("intent_model_version"))).isNull();
+        assertThat(attr(root, LangfuseAttributes.traceMetadata("intent_predicted"))).isNull();
+    }
 }

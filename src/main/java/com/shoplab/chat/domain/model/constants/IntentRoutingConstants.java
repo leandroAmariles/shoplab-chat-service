@@ -9,6 +9,10 @@ import java.util.Map;
 public final class IntentRoutingConstants {
 
     public static final String RULE_BASED_CLASSIFIER_ID = "rule-based-v1";
+    public static final String ML_SERVICE_CLASSIFIER_ID = "ml-service";
+    public static final String LLM_CLASSIFIER_ID = "llm-v1";
+    /** Confidence given to the intent a short follow-up inherits from the question before it (specs/LAB-36). */
+    public static final double FOLLOW_UP_INHERITED_CONFIDENCE = 0.75;
     public static final String DISABLED_CLASSIFIER_ID = "disabled";
     public static final String UNKNOWN_CLASSIFIER_ID = "unknown";
 

@@ -8,7 +8,9 @@ public enum IntentFallbackReason {
     LOW_CONFIDENCE,
     ERROR,
     TIMEOUT,
-    DISABLED;
+    DISABLED,
+    /** The model predicted a class that has no retrieval filter ({@code escalado}, {@code charla}; LAB-121). */
+    UNMAPPED_CLASS;
 
     public String tagValue() {
         return name().toLowerCase(Locale.ROOT);

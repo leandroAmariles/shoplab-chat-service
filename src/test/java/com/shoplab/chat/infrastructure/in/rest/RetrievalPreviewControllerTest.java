@@ -9,11 +9,22 @@ import static org.mockito.Mockito.when;
 
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
 import com.shoplab.chat.application.usecase.CandidateReranker;
+import com.shoplab.chat.application.usecase.IntentFilterMapper.RoutingPlan;
+import com.shoplab.chat.application.usecase.IntentPreviewRouter;
+import com.shoplab.chat.application.usecase.IntentPreviewRouter.PreviewRoute;
+import com.shoplab.chat.application.usecase.IntentPreviewRouter.Variant;
 import com.shoplab.chat.application.usecase.QueryPreparationService;
 import com.shoplab.chat.config.QueryRewriteProperties;
 import com.shoplab.chat.config.RagProperties;
 import com.shoplab.chat.config.RerankProperties;
 import com.shoplab.chat.domain.model.ContextFragment;
+import com.shoplab.chat.domain.model.IntentClassification;
+import com.shoplab.chat.domain.model.IntentFilterHints;
+import com.shoplab.chat.domain.model.RetrievalFilterCriteria;
+import com.shoplab.chat.domain.model.TokenUsage;
+import com.shoplab.chat.domain.model.enums.IntentFallbackReason;
+import com.shoplab.chat.domain.model.enums.ModelIntentClass;
+import com.shoplab.chat.domain.model.enums.QueryIntent;
 import com.shoplab.chat.domain.model.RerankOutcome;
 import com.shoplab.chat.domain.model.RetrievedContext;
 import com.shoplab.chat.domain.model.RewrittenQueryPlan;
@@ -48,6 +59,9 @@ class RetrievalPreviewControllerTest {
 
     @MockitoBean
     private CandidateReranker candidateReranker;
+
+    @MockitoBean
+    private IntentPreviewRouter intentRouter;
 
     @TestConfiguration
     static class Config {
@@ -187,5 +201,154 @@ class RetrievalPreviewControllerTest {
                 .expectBody()
                 .jsonPath("$.reranked").isEqualTo(false)
                 .jsonPath("$.rerankFallbackReason").isEqualTo("TIMEOUT");
+    }
+
+    // --- LAB-121: the preview routed by the intent classifier ---------------------------------------------------
+
+    private void aPlan(String question) {
+        when(queryPreparation.prepare(eq(question), any()))
+                .thenReturn(Mono.just(RewrittenQueryPlan.single(question, question, null)));
+    }
+
+    private static PreviewRoute modelRoute(IntentClassification classification, RetrievalFilterCriteria initial,
+            RetrievalFilterCriteria relaxed) {
+        return new PreviewRoute(Variant.MODEL, new RoutingPlan(initial, relaxed, 0.6, classification, false),
+                classification, 31, null);
+    }
+
+    private static final String SOURCE_TEXT = "texto de la fuente que no debe viajar";
+
+    @Test
+    void withoutAClassifierTheResponseHasNoIntentBlockAndTheRouterIsNotUsed() {
+        aPlan("¿plazo?");
+        when(knowledgeContext.retrieveContext(any(), eq(4), any(), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of())));
+
+        webTestClient.post().uri("/api/v1/chat/retrieval-preview").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"¿plazo?\"}")
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.intent").doesNotExist();
+        org.mockito.Mockito.verifyNoInteractions(intentRouter);
+    }
+
+    @Test
+    void theModelVariantRoutesTheSearchAndReportsHowItWasRouted() {
+        aPlan("¿plazo?");
+        IntentClassification classification = new IntentClassification(QueryIntent.POLICY, 0.81, "ml-service",
+                IntentFallbackReason.NONE, IntentFilterHints.empty(), "3", ModelIntentClass.POLITICA, null, null);
+        RetrievalFilterCriteria filter = new RetrievalFilterCriteria(RetrievalFilterCriteria.SOURCE_KNOWLEDGE,
+                List.of("returns"), null, null, null, null, null);
+        when(intentRouter.route(eq(Variant.MODEL), eq("¿plazo?"), any()))
+                .thenReturn(Mono.just(modelRoute(classification, filter, RetrievalFilterCriteria.defaultKnowledge())));
+        ContextFragment hit = new ContextFragment("devoluciones.md", "D", "S", 0, SOURCE_TEXT, 0.9);
+        when(knowledgeContext.retrieveContext(any(), eq(4), eq(filter), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of(hit))));
+
+        webTestClient.post().uri("/api/v1/chat/retrieval-preview").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"¿plazo?\", \"classifier\": \"model\"}")
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.hits[0].source").isEqualTo("devoluciones.md")
+                .jsonPath("$.intent.classifier").isEqualTo("ml-service")
+                .jsonPath("$.intent.predictedClass").isEqualTo("politica")
+                .jsonPath("$.intent.intent").isEqualTo("policy")
+                .jsonPath("$.intent.confidence").isEqualTo(0.81)
+                .jsonPath("$.intent.modelVersion").isEqualTo("3")
+                .jsonPath("$.intent.fallback").isEqualTo("none")
+                .jsonPath("$.intent.filtered").isEqualTo(true)
+                .jsonPath("$.intent.relaxed").isEqualTo(false)
+                .jsonPath("$.intent.classifyMillis").isEqualTo(31);
+    }
+
+    @Test
+    void anEmptySearchIsRelaxedExactlyOnceAndSaysSo() {
+        aPlan("¿plazo?");
+        IntentClassification classification = new IntentClassification(QueryIntent.POLICY, 0.81, "ml-service",
+                IntentFallbackReason.NONE, IntentFilterHints.empty(), "3", ModelIntentClass.POLITICA, null, null);
+        RetrievalFilterCriteria filter = new RetrievalFilterCriteria(RetrievalFilterCriteria.SOURCE_KNOWLEDGE,
+                List.of("returns"), null, null, null, null, null);
+        RetrievalFilterCriteria relaxed = RetrievalFilterCriteria.defaultKnowledge();
+        when(intentRouter.route(eq(Variant.MODEL), any(), any()))
+                .thenReturn(Mono.just(modelRoute(classification, filter, relaxed)));
+        when(knowledgeContext.retrieveContext(any(), eq(4), eq(filter), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of())));
+        ContextFragment hit = new ContextFragment("general.md", "G", "S", 0, SOURCE_TEXT, 0.7);
+        when(knowledgeContext.retrieveContext(any(), eq(4), eq(relaxed), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of(hit))));
+
+        webTestClient.post().uri("/api/v1/chat/retrieval-preview").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"¿plazo?\", \"classifier\": \"model\"}")
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.hits[0].source").isEqualTo("general.md")
+                .jsonPath("$.intent.relaxed").isEqualTo(true);
+        verify(knowledgeContext, org.mockito.Mockito.times(1))
+                .retrieveContext(any(), eq(4), eq(relaxed), eq(SearchMode.HYBRID));
+    }
+
+    @Test
+    void noneAndAFailingVariantReportTheirFallbackWithoutError() {
+        aPlan("¿plazo?");
+        IntentClassification failed = new IntentClassification(QueryIntent.POLICY, 0.0, "ml-service",
+                IntentFallbackReason.ERROR, IntentFilterHints.empty());
+        when(intentRouter.route(eq(Variant.MODEL), any(), any())).thenReturn(Mono.just(new PreviewRoute(
+                Variant.MODEL, new RoutingPlan(RetrievalFilterCriteria.defaultKnowledge(), null, 0.6, failed, false),
+                failed, 12, null)));
+        when(knowledgeContext.retrieveContext(any(), eq(4), any(), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of())));
+
+        webTestClient.post().uri("/api/v1/chat/retrieval-preview").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"¿plazo?\", \"classifier\": \"model\"}")
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.intent.fallback").isEqualTo("error")
+                .jsonPath("$.intent.filtered").isEqualTo(false)
+                .jsonPath("$.intent.intent").isEmpty();
+    }
+
+    @Test
+    void theLlmVariantReportsItsTokens() {
+        aPlan("¿plazo?");
+        IntentClassification classification = new IntentClassification(QueryIntent.POLICY, 1.0, "llm-v1",
+                IntentFallbackReason.NONE, IntentFilterHints.empty());
+        when(intentRouter.route(eq(Variant.LLM), any(), any())).thenReturn(Mono.just(new PreviewRoute(Variant.LLM,
+                new RoutingPlan(RetrievalFilterCriteria.defaultKnowledge(), null, 0.6, classification, false),
+                classification, 400, new TokenUsage(120, 6))));
+        when(knowledgeContext.retrieveContext(any(), eq(4), any(), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of())));
+
+        webTestClient.post().uri("/api/v1/chat/retrieval-preview").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"¿plazo?\", \"classifier\": \"LLM\"}")
+                .exchange().expectStatus().isOk().expectBody()
+                .jsonPath("$.intent.classifier").isEqualTo("llm-v1")
+                .jsonPath("$.intent.tokensIn").isEqualTo(120)
+                .jsonPath("$.intent.tokensOut").isEqualTo(6);
+    }
+
+    @Test
+    void anUnknownClassifierIsABadRequestWithTheTypedError() {
+        webTestClient.post().uri("/api/v1/chat/retrieval-preview").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"¿plazo?\", \"classifier\": \"bert\"}")
+                .exchange().expectStatus().isBadRequest().expectBody()
+                .jsonPath("$.code").isEqualTo("SLHD_CHAT_00016");
+        org.mockito.Mockito.verifyNoInteractions(knowledgeContext);
+    }
+
+    @Test
+    void theResponseNeverCarriesTheTextOfTheQuestionOrTheFragments() {
+        aPlan("pregunta-secreta");
+        IntentClassification classification = new IntentClassification(QueryIntent.POLICY, 0.9, "ml-service",
+                IntentFallbackReason.NONE, IntentFilterHints.empty(), "3", ModelIntentClass.POLITICA, null, null);
+        when(intentRouter.route(eq(Variant.MODEL), any(), any())).thenReturn(Mono.just(modelRoute(classification,
+                RetrievalFilterCriteria.defaultKnowledge(), null)));
+        when(knowledgeContext.retrieveContext(any(), eq(4), any(), eq(SearchMode.HYBRID)))
+                .thenReturn(Mono.just(RetrievedContext.vector(List.of(
+                        new ContextFragment("a.md", "A", "S", 0, SOURCE_TEXT, 0.9)))));
+
+        String body = webTestClient.post().uri("/api/v1/chat/retrieval-preview")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"question\": \"pregunta-secreta\", \"classifier\": \"model\"}")
+                .exchange().expectStatus().isOk().expectBody(String.class).returnResult().getResponseBody();
+
+        org.assertj.core.api.Assertions.assertThat(body.substring(body.indexOf("\"intent\"")))
+                .doesNotContain("pregunta-secreta").doesNotContain(SOURCE_TEXT);
+        org.assertj.core.api.Assertions.assertThat(body).doesNotContain(SOURCE_TEXT);
     }
 }
