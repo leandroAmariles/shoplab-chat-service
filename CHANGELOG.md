@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.5.0...v0.6.0) (2026-12-13)
+
+
+### Features
+
+* **chat:** [LAB-121] route the chat with the intent classifier ([#29](https://github.com/leandroAmariles/shoplab-chat-service/issues/29)) ([ee22de0](https://github.com/leandroAmariles/shoplab-chat-service/commit/ee22de031a62f4c22371cc2300de4ba56dffa167))
+
 ## [0.5.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.4.4...v0.5.0) (2026-12-09)
 
 
