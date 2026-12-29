@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.shoplab.chat.shared.exception.ModuleMigrationException;
 import com.shoplab.chat.shared.exception.ResponseCodeEnum;
-import com.shoplab.chat.support.SharedPostgres;
+import com.shoplab.chat.support.TestDatabase;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -20,7 +20,7 @@ class ModuleSchemaMigratorFailureTests {
 
     @AfterEach
     void dropTheBrokenSchema() throws SQLException {
-        PostgreSQLContainer postgres = SharedPostgres.instance();
+        PostgreSQLContainer postgres = TestDatabase.instance();
         try (Connection connection = postgres.createConnection("");
                 Statement statement = connection.createStatement()) {
             statement.execute("DROP SCHEMA IF EXISTS broken CASCADE");
@@ -44,7 +44,7 @@ class ModuleSchemaMigratorFailureTests {
 
     @Test
     void aFailingScriptNamesItsModuleAndKeepsTheCause() {
-        PostgreSQLContainer postgres = SharedPostgres.instance();
+        PostgreSQLContainer postgres = TestDatabase.instance();
         DriverManagerDataSource database = new DriverManagerDataSource(
                 postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
         ModuleSchemaMigrator migrator = new ModuleSchemaMigrator(List.of(new ModuleSchema("broken")), database);

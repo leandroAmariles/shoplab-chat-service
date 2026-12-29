@@ -3,7 +3,7 @@ package com.shoplab.chat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -14,9 +14,8 @@ import org.springframework.test.context.DynamicPropertySource;
 /** Ollama is not running at all: the connection is refused before any answer starts (specs/LAB-12, US3). */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "shoplab.chat.rag.no-context-mode=model")
-@PostgresTest
 @Import(EmptyKnowledgeContextConfig.class)
-class ChatModelDownIntegrationTests {
+class ChatModelDownIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String UNAVAILABLE_BODY = "\"code\":\"SLHD_CHAT_00002\"";
 

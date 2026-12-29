@@ -14,7 +14,7 @@ import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.constants.ChatConstants;
 import com.shoplab.chat.support.StubKnowledgeContext;
 import com.shoplab.chat.support.StubKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -29,7 +29,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -39,10 +38,9 @@ import org.springframework.test.context.DynamicPropertySource;
  * none (specs/LAB-22, US1, US2 and US4). The contract of the event stream is the one of LAB-12.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import(StubKnowledgeContextConfig.class)
 @ExtendWith(OutputCaptureExtension.class)
-class RagAnsweringIntegrationTests {
+class RagAnsweringIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String SOURCE = "rag-test-policy.md";
     private static final String QUESTION_JSON = "{\"message\":\"Plazos\\n\\nTreinta dias.\"}";
@@ -61,9 +59,6 @@ class RagAnsweringIntegrationTests {
 
     @Autowired
     private StubKnowledgeContext knowledge;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @BeforeEach
     void prepare() {

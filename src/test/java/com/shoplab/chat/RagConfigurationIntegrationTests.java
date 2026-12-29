@@ -9,7 +9,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.support.StubKnowledgeContext;
 import com.shoplab.chat.support.StubKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,16 +19,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** The number of fragments that reach the model is the configured top-k, not a number in the code (US3). */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"shoplab.chat.rag.top-k=2", "shoplab.chat.rag.similarity-threshold=0.0"})
-@PostgresTest
 @Import(StubKnowledgeContextConfig.class)
-class RagConfigurationIntegrationTests {
+class RagConfigurationIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String SOURCE = "rag-topk-test-policy.md";
 
@@ -46,9 +44,6 @@ class RagConfigurationIntegrationTests {
 
     @Autowired
     private StubKnowledgeContext knowledge;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @BeforeEach
     void prepare() {

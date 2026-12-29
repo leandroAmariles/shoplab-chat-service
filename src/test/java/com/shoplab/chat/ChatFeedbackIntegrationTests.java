@@ -5,8 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.jayway.jsonpath.JsonPath;
+import com.shoplab.chat.support.SqlFixtures;
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -22,7 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -34,9 +34,8 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "shoplab.chat.rag.no-context-mode=model")
-@PostgresTest
 @Import(EmptyKnowledgeContextConfig.class)
-class ChatFeedbackIntegrationTests {
+class ChatFeedbackIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String QUESTION = "it-fb-cuantos dias tengo para devolver una compra?";
     private static final String COMMENT = "it-fb-comentario-secreto-del-cliente";
@@ -54,7 +53,7 @@ class ChatFeedbackIntegrationTests {
     private int port;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private SqlFixtures sql;
 
     private final HttpClient http = HttpClient.newHttpClient();
     private String conversationId;
@@ -68,7 +67,7 @@ class ChatFeedbackIntegrationTests {
 
     @AfterEach
     void tearDown() {
-        jdbc.update("DELETE FROM chat.conversation_turn WHERE question LIKE 'it-fb-%'");
+        sql.update("DELETE FROM chat.conversation_turn WHERE question LIKE 'it-fb-%'");
     }
 
     @Test

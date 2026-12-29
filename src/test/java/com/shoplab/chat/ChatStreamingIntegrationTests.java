@@ -10,7 +10,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -38,9 +38,8 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "shoplab.chat.rag.no-context-mode=model")
-@PostgresTest
 @Import(EmptyKnowledgeContextConfig.class)
-class ChatStreamingIntegrationTests {
+class ChatStreamingIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     @RegisterExtension
     static WireMockExtension ollama = WireMockExtension.newInstance()

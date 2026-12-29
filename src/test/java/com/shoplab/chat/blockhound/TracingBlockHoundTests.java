@@ -14,7 +14,7 @@ import com.shoplab.chat.ChatTestClient;
 import com.shoplab.chat.GatewayStubs;
 import com.shoplab.chat.support.StubKnowledgeContext;
 import com.shoplab.chat.support.StubKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -32,9 +32,8 @@ import org.springframework.test.context.DynamicPropertySource;
  * (specs/LAB-64, US4). A blocking call on the event loop would fail the request.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import(StubKnowledgeContextConfig.class)
-class TracingBlockHoundTests {
+class TracingBlockHoundTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String TRACES_URL = "/api/public/otel/v1/traces";
     private static final String ANSWER = "Respuesta trazada.";

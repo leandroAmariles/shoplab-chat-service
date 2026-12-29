@@ -13,7 +13,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.support.StubKnowledgeContext;
 import com.shoplab.chat.support.StubKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -30,7 +30,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -40,9 +39,8 @@ import org.springframework.test.context.DynamicPropertySource;
  * with the readable title before the first token (specs/LAB-23, US1).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import(StubKnowledgeContextConfig.class)
-class ChatCitationsIntegrationTests {
+class ChatCitationsIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String SOURCE = "cite-test-policy.md";
     private static final String QUESTION_JSON = "{\"message\":\"Plazos\\n\\nTreinta dias.\"}";
@@ -61,9 +59,6 @@ class ChatCitationsIntegrationTests {
 
     @Autowired
     private StubKnowledgeContext knowledge;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @BeforeEach
     void prepare() {

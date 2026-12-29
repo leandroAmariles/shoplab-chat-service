@@ -8,7 +8,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.domain.model.constants.ChatConstants;
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,9 +20,8 @@ import org.springframework.test.context.DynamicPropertySource;
 /** With the path turned off the chat behaves exactly as before LAB-114: a greeting is a question like any other. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "shoplab.chat.small-talk.enabled=false")
-@PostgresTest
 @Import(EmptyKnowledgeContextConfig.class)
-class ChatSmallTalkDisabledIntegrationTests {
+class ChatSmallTalkDisabledIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     @RegisterExtension
     static WireMockExtension ollama = WireMockExtension.newInstance()

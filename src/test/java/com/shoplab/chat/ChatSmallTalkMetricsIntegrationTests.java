@@ -7,7 +7,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
 import com.shoplab.chat.support.KnowledgeContexts;
 import com.shoplab.chat.domain.model.ContextFragment;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -25,9 +25,8 @@ import reactor.core.publisher.Mono;
 
 /** The turns metric through the whole chat (LAB-114, US4): one count per kind, and the courtesy has no first token. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import(ChatSmallTalkMetricsIntegrationTests.ShippingKnowledgeConfig.class)
-class ChatSmallTalkMetricsIntegrationTests {
+class ChatSmallTalkMetricsIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     @TestConfiguration
     static class ShippingKnowledgeConfig {

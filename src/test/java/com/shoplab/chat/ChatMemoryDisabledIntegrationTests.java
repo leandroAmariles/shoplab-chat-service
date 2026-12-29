@@ -8,8 +8,9 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
+import com.shoplab.chat.support.SqlFixtures;
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,16 +19,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /** With {@code max-turns=0} the memory is off: the identifier is checked, but nothing is read or stored. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "shoplab.chat.rag.no-context-mode=model", "shoplab.chat.memory.max-turns=0"})
-@PostgresTest
 @Import(EmptyKnowledgeContextConfig.class)
-class ChatMemoryDisabledIntegrationTests {
+class ChatMemoryDisabledIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     @RegisterExtension
     static WireMockExtension ollama = WireMockExtension.newInstance()
@@ -42,7 +41,7 @@ class ChatMemoryDisabledIntegrationTests {
     private int port;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private SqlFixtures sql;
 
     @BeforeEach
     void prepare() {
@@ -52,7 +51,7 @@ class ChatMemoryDisabledIntegrationTests {
 
     @Test
     void aValidConversationIdIsAcceptedButNothingIsStoredAndTheModelGetsNoHistory() {
-        int before = jdbc.queryForObject("SELECT count(*) FROM chat.conversation_turn", Integer.class);
+        int before = sql.count("SELECT count(*) FROM chat.conversation_turn");
 
         for (int turn = 0; turn < 2; turn++) {
             ChatTestClient.Result result = new ChatTestClient(port).post(
@@ -60,7 +59,7 @@ class ChatMemoryDisabledIntegrationTests {
             assertThat(result.status()).isEqualTo(200);
         }
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM chat.conversation_turn", Integer.class))
+        assertThat(sql.count("SELECT count(*) FROM chat.conversation_turn"))
                 .isEqualTo(before);
         ollama.verify(2, postRequestedFor(urlEqualTo(GatewayStubs.CHAT_PATH))
                 .withRequestBody(matchingJsonPath("$.messages.length()", equalTo("2"))));

@@ -2,7 +2,7 @@ package com.shoplab.chat.blockhound;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -18,9 +18,8 @@ import reactor.core.scheduler.Schedulers;
  * fails the request, and the same handler isolated on the elastic scheduler works (specs/LAB-111, FR-009).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import(EventLoopGuardTests.BlockingProbeController.class)
-class EventLoopGuardTests {
+class EventLoopGuardTests extends ReactivePersistenceIntegrationTestBase {
 
     @LocalServerPort
     private int port;

@@ -24,7 +24,7 @@ import com.shoplab.chat.domain.model.ToolCallTrace;
 import com.shoplab.chat.domain.model.constants.PromptConstants;
 import com.shoplab.chat.domain.model.constants.TracingConstants;
 import com.shoplab.chat.domain.model.enums.PromptName;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -48,8 +48,7 @@ import reactor.test.StepVerifier;
  * history (story 4).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@PostgresTest
-class PromptSnapshotTests {
+class PromptSnapshotTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final ContextFragment FRAGMENT = new ContextFragment("a.md", "Doc", "", 0, "Texto.", 0.9);
 

@@ -21,7 +21,7 @@ import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.infrastructure.out.tracing.DerivedTraceIdGenerator;
 import com.shoplab.chat.support.RecordedSpansConfig;
 import com.shoplab.chat.shared.exception.ResponseCodeEnum;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import java.time.Duration;
@@ -50,10 +50,9 @@ import reactor.core.publisher.Mono;
  * {@code TraceMidStreamFailureIntegrationTests}, which needs a server that drops the connection.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import({RecordedSpansConfig.class, TraceSpecialTurnsIntegrationTests.ControlledContext.class,
         TraceSpecialTurnsIntegrationTests.FailingTool.class})
-class TraceSpecialTurnsIntegrationTests {
+class TraceSpecialTurnsIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String SCENARIO = "failing-tool-turn";
     private static final String TOOL_CALLED = "failing-tool-called";

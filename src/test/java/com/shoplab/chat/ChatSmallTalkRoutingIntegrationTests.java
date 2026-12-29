@@ -12,7 +12,7 @@ import com.shoplab.chat.application.port.out.KnowledgeContextPort;
 import com.shoplab.chat.support.KnowledgeContexts;
 import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.constants.ChatConstants;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,9 +29,8 @@ import reactor.core.publisher.Mono;
 
 /** Mixed messages and requests that are not courtesies keep the grounded flow (LAB-114, US2). */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import(ChatSmallTalkRoutingIntegrationTests.ShippingKnowledgeConfig.class)
-class ChatSmallTalkRoutingIntegrationTests {
+class ChatSmallTalkRoutingIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     /** The store knows about shipping and nothing else. */
     @TestConfiguration

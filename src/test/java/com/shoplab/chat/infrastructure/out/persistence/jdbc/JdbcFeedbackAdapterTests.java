@@ -1,4 +1,4 @@
-package com.shoplab.chat.infrastructure.out.persistence;
+package com.shoplab.chat.infrastructure.out.persistence.jdbc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,7 +16,7 @@ import com.shoplab.chat.domain.model.SubmitFeedbackCommand;
 import com.shoplab.chat.domain.model.enums.FeedbackRating;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
 import com.shoplab.chat.shared.exception.ResponseCodeEnum;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -30,9 +30,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@PostgresTest
-class JdbcFeedbackAdapterTests {
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = "shoplab.persistence.mode=jdbc")
+class JdbcFeedbackAdapterTests extends ReactivePersistenceIntegrationTestBase {
 
     @Autowired
     private JdbcFeedbackAdapter feedbackAdapter;

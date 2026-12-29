@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.shoplab.chat.domain.exception.ChatModelException;
 import com.shoplab.chat.infrastructure.out.gateway.GatewayChatAdapter;
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.io.IOException;
 import java.util.List;
 import org.junit.jupiter.api.AfterAll;
@@ -21,9 +21,8 @@ import reactor.test.StepVerifier;
 /** Ollama answers two fragments and then drops the connection (specs/LAB-12, US3 scenario 4). */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "shoplab.chat.rag.no-context-mode=model")
-@PostgresTest
 @Import(EmptyKnowledgeContextConfig.class)
-class ChatMidStreamFailureIntegrationTests {
+class ChatMidStreamFailureIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final RawGatewayServer OLLAMA = new RawGatewayServer(List.of(
             GatewayStubs.chunk("uno "),

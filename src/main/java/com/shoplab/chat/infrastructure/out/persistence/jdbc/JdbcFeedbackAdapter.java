@@ -1,4 +1,4 @@
-package com.shoplab.chat.infrastructure.out.persistence;
+package com.shoplab.chat.infrastructure.out.persistence.jdbc;
 
 import com.shoplab.chat.application.port.in.ListFeedbackQuery;
 import com.shoplab.chat.application.port.out.FeedbackStorePort;
@@ -12,6 +12,7 @@ import com.shoplab.chat.domain.model.FeedbackRecord;
 import com.shoplab.chat.domain.model.SubmitFeedbackCommand;
 import com.shoplab.chat.domain.model.enums.FeedbackRating;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
+import com.shoplab.chat.infrastructure.out.persistence.FeedbackListingSupport;
 import com.shoplab.chat.shared.infrastructure.out.blocking.BlockingCalls;
 import java.sql.Array;
 import java.sql.ResultSet;
@@ -20,8 +21,8 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
@@ -37,6 +38,7 @@ import reactor.core.publisher.Mono;
  */
 @Component
 @DependsOn("moduleSchemaMigrator")
+@ConditionalOnProperty(prefix = "shoplab.persistence", name = "mode", havingValue = "jdbc")
 public class JdbcFeedbackAdapter implements FeedbackStorePort {
 
     private static final String LOCK_TURN_FOR_UPSERT = """
@@ -180,11 +182,11 @@ public class JdbcFeedbackAdapter implements FeedbackStorePort {
                 rating);
         int pendingCount = counts == null ? 0 : counts.pendingCount();
         int promotedCount = counts == null ? 0 : counts.promotedCount();
-        int total = computeTotal(query.promoted(), pendingCount, promotedCount);
+        int total = FeedbackListingSupport.total(query.promoted(), pendingCount, promotedCount);
         Integer maxPromotedRow = jdbc.queryForObject(MAX_PROMOTED_CASE_NUMBER, Integer.class);
         int maxPromoted = maxPromotedRow == null ? 0 : maxPromotedRow;
-        int nextCaseNumber = Math.max(baseGoldenCaseNumber, maxPromoted) + 1;
-        String suggestedNextCaseId = String.format(Locale.ROOT, "G%03d", nextCaseNumber);
+        String suggestedNextCaseId =
+                FeedbackListingSupport.suggestedNextCaseId(baseGoldenCaseNumber, maxPromoted);
 
         String sql = buildListSql(query.promoted());
         List<FeedbackItem> items = jdbc.query(sql, (rs, rowNum) -> mapFeedbackItem(rs), rating, query.limit());
@@ -213,13 +215,6 @@ public class JdbcFeedbackAdapter implements FeedbackStorePort {
             throw new FeedbackAlreadyPromotedException();
         }
         return jdbc.queryForObject(SELECT_SINGLE_ITEM, (rs, rowNum) -> mapFeedbackItem(rs), turnUuid);
-    }
-
-    private static int computeTotal(Boolean promotedFilter, int pendingCount, int promotedCount) {
-        if (promotedFilter == null) {
-            return pendingCount + promotedCount;
-        }
-        return promotedFilter ? promotedCount : pendingCount;
     }
 
     private static String buildListSql(Boolean promotedFilter) {

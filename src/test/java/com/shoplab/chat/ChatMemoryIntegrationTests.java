@@ -15,10 +15,12 @@ import com.shoplab.chat.application.port.out.ConversationMemoryPort;
 import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.ConversationId;
 import com.shoplab.chat.domain.model.ConversationTurn;
-import com.shoplab.chat.infrastructure.out.persistence.JdbcConversationMemoryAdapter;
+import com.shoplab.chat.infrastructure.out.persistence.r2dbc.R2dbcConversationMemoryAdapter;
+import com.shoplab.chat.support.SqlFixtures;
 import com.shoplab.chat.support.StubKnowledgeContext;
 import com.shoplab.chat.support.StubKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
+import io.r2dbc.spi.ConnectionFactory;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -36,7 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.r2dbc.core.DatabaseClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -47,9 +49,8 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "shoplab.chat.rag.no-context-mode=model", "shoplab.chat.memory.max-turns=3"})
-@PostgresTest
 @Import(StubKnowledgeContextConfig.class)
-class ChatMemoryIntegrationTests {
+class ChatMemoryIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String SOURCE = "memory-test-shipping.md";
     private static final String QUESTION = "it-cuanto tarda el envio estandar?";
@@ -71,7 +72,13 @@ class ChatMemoryIntegrationTests {
     private StubKnowledgeContext knowledge;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private DatabaseClient client;
+
+    @Autowired
+    private ConnectionFactory connectionFactory;
+
+    @Autowired
+    private SqlFixtures sql;
 
     private String conversation;
 
@@ -89,7 +96,7 @@ class ChatMemoryIntegrationTests {
 
     @AfterEach
     void removeTestData() {
-        jdbc.update("DELETE FROM chat.conversation_turn WHERE question LIKE 'it-%'");
+        sql.update("DELETE FROM chat.conversation_turn WHERE question LIKE 'it-%'");
     }
 
     private ChatTestClient.Result ask(String message, String conversationId) {
@@ -98,8 +105,8 @@ class ChatMemoryIntegrationTests {
     }
 
     private int storedTurns(String conversationId) {
-        return jdbc.queryForObject("SELECT count(*) FROM chat.conversation_turn WHERE conversation_id = ?::uuid",
-                Integer.class, conversationId);
+        return sql.count("SELECT count(*) FROM chat.conversation_turn WHERE conversation_id = $1::uuid",
+                conversationId);
     }
 
     private List<LoggedRequest> modelRequests() {
@@ -200,7 +207,7 @@ class ChatMemoryIntegrationTests {
     void theTurnsSurviveANewMemoryInstanceOverTheSameDatabase() {
         ask(QUESTION, conversation);
 
-        ConversationMemoryPort restarted = new JdbcConversationMemoryAdapter(jdbc);
+        ConversationMemoryPort restarted = new R2dbcConversationMemoryAdapter(client, connectionFactory);
 
         assertThat(restarted.recent(new ConversationId(conversation), 5).block())
                 .containsExactly(new ConversationTurn(QUESTION, "Tarda tres dias [1]."));
@@ -208,13 +215,13 @@ class ChatMemoryIntegrationTests {
 
     @Test
     void aMessageWithoutConversationIdOrWithANullOneStoresNothing() {
-        int before = jdbc.queryForObject("SELECT count(*) FROM chat.conversation_turn", Integer.class);
+        int before = sql.count("SELECT count(*) FROM chat.conversation_turn");
 
         assertThat(ask(QUESTION, null).status()).isEqualTo(200);
         assertThat(new ChatTestClient(port).post("{\"message\":\"" + QUESTION + "\",\"conversationId\":null}")
                 .status()).isEqualTo(200);
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM chat.conversation_turn", Integer.class))
+        assertThat(sql.count("SELECT count(*) FROM chat.conversation_turn"))
                 .isEqualTo(before);
     }
 
@@ -244,8 +251,8 @@ class ChatMemoryIntegrationTests {
         CompletableFuture<ChatTestClient.Result> two = CompletableFuture.supplyAsync(() -> ask("it-dos", conversation));
         CompletableFuture.allOf(one, two).join();
 
-        List<String> turns = jdbc.queryForList("""
-                SELECT question || '=>' || answer FROM chat.conversation_turn WHERE conversation_id = ?::uuid
+        List<String> turns = sql.queryForList("""
+                SELECT question || '=>' || answer FROM chat.conversation_turn WHERE conversation_id = $1::uuid
                 """, String.class, conversation);
         assertThat(turns).containsExactlyInAnyOrder("it-uno=>Tarda tres dias [1].", "it-dos=>Tarda tres dias [1].");
         assertThat(ask("it-tres", conversation).status()).isEqualTo(200);

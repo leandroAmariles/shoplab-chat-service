@@ -12,7 +12,7 @@ import com.shoplab.chat.domain.model.ConversationId;
 import com.shoplab.chat.domain.model.ConversationTurn;
 import com.shoplab.chat.domain.model.enums.MemoryOperation;
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
@@ -37,9 +37,8 @@ import reactor.core.publisher.Mono;
 /** A conversation memory that is down is an error of the chat, never an answer given as if nothing had been said. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "shoplab.chat.rag.no-context-mode=model")
-@PostgresTest
 @Import({EmptyKnowledgeContextConfig.class, ChatMemoryDownIntegrationTests.FlakyMemory.class})
-class ChatMemoryDownIntegrationTests {
+class ChatMemoryDownIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static volatile boolean failReads;
     private static volatile boolean failWrites;

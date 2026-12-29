@@ -8,7 +8,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.infrastructure.out.gateway.GatewayChatAdapter;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.ai.tool.ToolCallbackProvider;
@@ -28,9 +28,8 @@ import reactor.test.StepVerifier;
  * (specs/LAB-105, US1 scenario 3). The "module" here is a test configuration that only exposes a provider bean.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@PostgresTest
 @Import(ToolCompositionIntegrationTests.AnotherModuleTools.class)
-class ToolCompositionIntegrationTests {
+class ToolCompositionIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     @RegisterExtension
     static WireMockExtension ollama = WireMockExtension.newInstance()

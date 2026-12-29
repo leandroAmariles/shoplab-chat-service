@@ -3,6 +3,22 @@ spring:
     name: chat-service
   reactor:
     context-propagation: auto
+  # The service reads and writes over R2DBC (ADR-0041); JDBC stays for Flyway (spring.datasource.*, which migrates
+  # in code, schema by schema) and for shoplab.persistence.mode=jdbc. No bean may open a reactive connection while
+  # the context starts: it would be opened before the migration.
+  r2dbc:
+    url: ${R2DBC_URL:r2dbc:postgresql://localhost:5432/chat}
+    username: ${POSTGRES_USER:chat}
+    password: ${POSTGRES_PASSWORD:change-me-local-only}
+    properties:
+      # search_path: the schema of the service, plus public for the types and operators of the extensions.
+      schema: chat,public
+    pool:
+      initial-size: 2
+      max-size: 10
+      max-idle-time: 10m
+      max-acquire-time: 5s
+      validation-query: SELECT 1
   datasource:
     url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/chat}
     username: ${POSTGRES_USER:chat}
@@ -114,6 +130,9 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,r2dbc
   endpoints:
     web:
       exposure:
