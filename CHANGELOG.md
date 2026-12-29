@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.6.0...v0.7.0) (2026-12-29)
+
+
+### Features
+
+* **persistence:** [LAB-137] keep conversation memory and feedback with R2DBC ([#40](https://github.com/leandroAmariles/shoplab-chat-service/issues/40)) ([0594557](https://github.com/leandroAmariles/shoplab-chat-service/commit/05945570738966c849aa5f97919bfa5ce410887b))
+
 ## [0.6.0](https://github.com/leandroAmariles/shoplab-chat-service/compare/v0.5.0...v0.6.0) (2026-12-13)
 
 
