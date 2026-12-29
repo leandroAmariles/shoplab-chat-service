@@ -14,7 +14,7 @@ import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.ConversationTurn;
 import com.shoplab.chat.domain.model.enums.PromptName;
 import com.shoplab.chat.support.InjectionMessages;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,8 +33,7 @@ import reactor.test.StepVerifier;
  * own block. That the real model resists is checked by hand (validation.md): the delimiting is a mitigation.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@PostgresTest
-class PromptInjectionTests {
+class PromptInjectionTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String OPEN = "<mensaje_del_cliente>\n";
     private static final String CLOSE = "\n</mensaje_del_cliente>";

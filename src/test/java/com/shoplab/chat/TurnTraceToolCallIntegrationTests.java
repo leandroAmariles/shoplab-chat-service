@@ -14,7 +14,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.application.port.out.ChatTracePort;
 import com.shoplab.chat.support.RecordedSpansConfig;
 import com.shoplab.chat.support.StubKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,13 +36,12 @@ import org.springframework.test.context.DynamicPropertySource;
  * duration, and the generation tokens sum both rounds (specs/LAB-64, US2 T028).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import({
     RecordedSpansConfig.class,
     StubKnowledgeContextConfig.class,
     TurnTraceToolCallIntegrationTests.AnotherModuleTools.class
 })
-class TurnTraceToolCallIntegrationTests {
+class TurnTraceToolCallIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String SCENARIO = "tool-call-turn";
     private static final String TOOL_CALLED = "tool-called";

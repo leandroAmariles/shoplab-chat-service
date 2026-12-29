@@ -1,4 +1,4 @@
-package com.shoplab.chat.infrastructure.out.persistence;
+package com.shoplab.chat.infrastructure.out.persistence.jdbc;
 
 import com.shoplab.chat.application.port.out.ConversationMemoryPort;
 import com.shoplab.chat.domain.exception.ConversationMemoryException;
@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,6 +25,7 @@ import reactor.core.publisher.Mono;
  */
 @Component
 @DependsOn("moduleSchemaMigrator")
+@ConditionalOnProperty(prefix = "shoplab.persistence", name = "mode", havingValue = "jdbc")
 public class JdbcConversationMemoryAdapter implements ConversationMemoryPort {
 
     private static final String RECENT = """

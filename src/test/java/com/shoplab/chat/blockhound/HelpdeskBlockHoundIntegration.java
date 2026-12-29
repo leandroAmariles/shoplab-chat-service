@@ -18,5 +18,10 @@ public class HelpdeskBlockHoundIntegration implements BlockHoundIntegration {
         // whenever no earlier test or request has warmed it up on another thread.
         builder.allowBlockingCallsInside(
                 "kotlin.reflect.jvm.internal.impl.builtins.jvm.JvmBuiltInsPackageFragmentProvider", "findPackage");
+        // On Linux the JDK draws secure random bytes from /dev/urandom (a FileInputStream#readBytes), and code on an
+        // event loop asks for them: the SCRAM client of r2dbc-postgresql while it authenticates a new connection, and
+        // UUID.randomUUID in the request filter. It is one short read of the operating system, it cannot be moved out
+        // of those callers, and it does not happen on Windows, so a local run never shows it (LAB-135, LAB-137).
+        builder.allowBlockingCallsInside("sun.security.provider.NativePRNG$RandomIO", "implNextBytes");
     }
 }

@@ -10,7 +10,7 @@ import com.shoplab.chat.application.port.out.ChatTracePort;
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
 import com.shoplab.chat.support.RecordedSpansConfig;
 import com.shoplab.chat.shared.exception.ResponseCodeEnum;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import io.opentelemetry.api.trace.StatusCode;
 import java.io.IOException;
 import java.util.List;
@@ -30,9 +30,8 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "shoplab.chat.rag.no-context-mode=model")
-@PostgresTest
 @Import({EmptyKnowledgeContextConfig.class, RecordedSpansConfig.class})
-class TraceMidStreamFailureIntegrationTests {
+class TraceMidStreamFailureIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final RawGatewayServer OLLAMA = new RawGatewayServer(List.of(
             GatewayStubs.chunk("uno "),

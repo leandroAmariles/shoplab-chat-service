@@ -21,7 +21,7 @@ import com.shoplab.chat.domain.model.ToolCallTrace;
 import com.shoplab.chat.domain.model.constants.TracingConstants;
 import com.shoplab.chat.domain.model.enums.PromptName;
 import com.shoplab.chat.support.FixedPromptCatalog;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,8 +40,7 @@ import reactor.test.StepVerifier;
 
 /** The model adapter reports the generation to the trace of the turn it finds in the Reactor context (LAB-64). */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@PostgresTest
-class GatewayChatAdapterTraceTests {
+class GatewayChatAdapterTraceTests extends ReactivePersistenceIntegrationTestBase {
 
     @RegisterExtension
     static WireMockExtension ollama = WireMockExtension.newInstance()

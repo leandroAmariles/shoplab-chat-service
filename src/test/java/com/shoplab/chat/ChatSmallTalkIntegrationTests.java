@@ -11,7 +11,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.application.port.out.KnowledgeContextPort;
 import com.shoplab.chat.support.KnowledgeContexts;
 import com.shoplab.chat.domain.exception.KnowledgeRetrievalException;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,9 +26,8 @@ import reactor.core.publisher.Mono;
 
 /** A courtesy end to end (LAB-114): SSE with tokens and done, no sources, and no dependency on the search. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import(ChatSmallTalkIntegrationTests.DownKnowledgeConfig.class)
-class ChatSmallTalkIntegrationTests {
+class ChatSmallTalkIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     /** The search is down: any call to it fails, so a courtesy that answers did not use it. */
     @TestConfiguration

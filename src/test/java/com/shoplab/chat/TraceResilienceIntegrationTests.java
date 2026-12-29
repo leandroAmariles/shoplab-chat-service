@@ -14,7 +14,7 @@ import static org.awaitility.Awaitility.await;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.support.StubKnowledgeContext;
 import com.shoplab.chat.support.StubKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -37,10 +37,9 @@ import org.springframework.test.context.DynamicPropertySource;
  * is whole, on time and free of errors, and the warnings carry no conversation or key (specs/LAB-64, US4).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import(StubKnowledgeContextConfig.class)
 @ExtendWith(OutputCaptureExtension.class)
-class TraceResilienceIntegrationTests {
+class TraceResilienceIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String TRACES_URL = "/api/public/otel/v1/traces";
     private static final String PUBLIC_KEY = "pk-lf-resilience";

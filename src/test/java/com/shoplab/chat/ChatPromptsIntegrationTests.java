@@ -11,7 +11,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.shoplab.chat.domain.model.enums.PromptName;
 import com.shoplab.chat.infrastructure.out.prompts.LangfuseStubs;
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,9 +37,8 @@ import org.springframework.test.web.reactive.server.WebTestClient;
     "shoplab.chat.prompts.secret-key=sk-test",
     "shoplab.chat.prompts.refresh-interval=1h",
     "shoplab.chat.prompts.override-token=token-de-evaluacion"})
-@PostgresTest
 @Import(EmptyKnowledgeContextConfig.class)
-class ChatPromptsIntegrationTests {
+class ChatPromptsIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String TOKEN = "token-de-evaluacion";
 

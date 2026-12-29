@@ -12,7 +12,7 @@ import com.shoplab.chat.application.port.out.PromptCatalogPort;
 import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.domain.model.enums.PromptName;
 import com.shoplab.chat.support.FixedPromptCatalog;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,8 +32,7 @@ import reactor.test.StepVerifier;
  * not remove it, because the text that fills {@code {query}} already arrives between the delimiters.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@PostgresTest
-class PromptDelimitingCustomTemplatesTests {
+class PromptDelimitingCustomTemplatesTests extends ReactivePersistenceIntegrationTestBase {
 
     @RegisterExtension
     static WireMockExtension ollama = WireMockExtension.newInstance()

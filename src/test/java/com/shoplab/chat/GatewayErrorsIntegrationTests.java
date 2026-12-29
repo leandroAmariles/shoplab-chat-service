@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.support.EmptyKnowledgeContextConfig;
 import com.shoplab.chat.shared.constants.GatewayHeaders;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,9 +28,8 @@ import org.springframework.test.context.DynamicPropertySource;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "shoplab.chat.rag.no-context-mode=model")
-@PostgresTest
 @Import(EmptyKnowledgeContextConfig.class)
-class GatewayErrorsIntegrationTests {
+class GatewayErrorsIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String BODY = "{\"message\":\"¿Cuánto tarda un envío?\"}";
     private static final String SECRET = "token-secreto-123";

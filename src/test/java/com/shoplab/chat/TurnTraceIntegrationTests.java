@@ -12,10 +12,11 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import com.shoplab.chat.application.port.out.ChatTracePort;
 import com.shoplab.chat.domain.model.ContextFragment;
 import com.shoplab.chat.infrastructure.out.tracing.DerivedTraceIdGenerator;
+import com.shoplab.chat.support.SqlFixtures;
 import com.shoplab.chat.support.RecordedSpansConfig;
 import com.shoplab.chat.support.StubKnowledgeContext;
 import com.shoplab.chat.support.StubKnowledgeContextConfig;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -36,10 +36,9 @@ import org.springframework.test.context.DynamicPropertySource;
  * the cost, and nothing of it reaches the logs (specs/LAB-64, US2).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@PostgresTest
 @Import({RecordedSpansConfig.class, StubKnowledgeContextConfig.class})
 @ExtendWith(OutputCaptureExtension.class)
-class TurnTraceIntegrationTests {
+class TurnTraceIntegrationTests extends ReactivePersistenceIntegrationTestBase {
 
     private static final String SOURCE = "trace-test-policy.md";
     private static final String QUESTION = "Plazos\\n\\nTreinta dias.";
@@ -62,7 +61,7 @@ class TurnTraceIntegrationTests {
     private StubKnowledgeContext knowledge;
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private SqlFixtures sql;
 
     @Autowired
     private ChatTracePort chatTrace;
@@ -137,7 +136,7 @@ class TurnTraceIntegrationTests {
                 .filter(item -> item.getName().equals("chat-turn"))
                 .map(item -> attr(item, "langfuse.session.id")).toList())
                 .containsExactly(CONVERSATION, CONVERSATION);
-        jdbc.update("DELETE FROM chat.conversation_turn WHERE conversation_id = ?::uuid", CONVERSATION);
+        sql.update("DELETE FROM chat.conversation_turn WHERE conversation_id = $1::uuid", CONVERSATION);
     }
 
     @Test

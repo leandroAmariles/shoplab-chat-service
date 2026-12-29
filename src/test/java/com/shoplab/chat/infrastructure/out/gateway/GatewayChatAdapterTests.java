@@ -25,7 +25,7 @@ import com.shoplab.chat.support.FixedPromptCatalog;
 import com.shoplab.chat.shared.constants.GatewayHeaders;
 import com.shoplab.chat.shared.exception.HelpdeskException;
 import com.shoplab.chat.shared.exception.ResponseCodeEnum;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -43,8 +43,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import reactor.test.StepVerifier;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
-@PostgresTest
-class GatewayChatAdapterTests {
+class GatewayChatAdapterTests extends ReactivePersistenceIntegrationTestBase {
 
     @RegisterExtension
     static WireMockExtension ollama = WireMockExtension.newInstance()

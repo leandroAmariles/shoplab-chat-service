@@ -15,7 +15,7 @@ import com.shoplab.chat.domain.exception.ChatModelException;
 import com.shoplab.chat.domain.model.constants.GatewayConstants;
 import com.shoplab.chat.shared.constants.GatewayHeaders;
 import com.shoplab.chat.shared.exception.ResponseCodeEnum;
-import com.shoplab.chat.support.PostgresTest;
+import com.shoplab.chat.support.ReactivePersistenceIntegrationTestBase;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -30,8 +30,7 @@ import reactor.util.context.Context;
 /** What the gateway receives for a courtesy (LAB-114): the scope prompt and the delimited message, nothing else. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = "shoplab.chat.small-talk.topics=pagos y envíos")
-@PostgresTest
-class GatewayChatAdapterSmallTalkTests {
+class GatewayChatAdapterSmallTalkTests extends ReactivePersistenceIntegrationTestBase {
 
     @RegisterExtension
     static WireMockExtension ollama = WireMockExtension.newInstance()

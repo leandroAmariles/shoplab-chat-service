@@ -30,6 +30,9 @@
         <pmd.version>3.28.0</pmd.version>
         <shoplab-contracts.version>1.8.0</shoplab-contracts.version>
         <retrieval-stubs.version>0.5.0</retrieval-stubs.version>
+        <!-- CVE-2026-53712 (HIGH): r2dbc-postgresql 1.1.3 brings 3.2. Remove this property and its
+             dependencyManagement once the driver or the Spring Boot BOM bring 3.3 or later. -->
+        <scram.version>3.3</scram.version>
         <argLine/>
     </properties>
 
@@ -62,6 +65,16 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>com.ongres.scram</groupId>
+                <artifactId>scram-client</artifactId>
+                <version>${scram.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ongres.scram</groupId>
+                <artifactId>scram-common</artifactId>
+                <version>${scram.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.ai</groupId>
                 <artifactId>spring-ai-bom</artifactId>
@@ -109,7 +122,28 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
-        <!-- Reactive web, JDBC persistence (ADR-0011): adapters isolate the blocking calls. -->
+        <!-- Reactive persistence with R2DBC (ADR-0041). r2dbc-postgresql is not runtime-only: the adapter cancels the
+             running statement through PostgresqlConnection. r2dbc-proxy makes every query an observation (a metric);
+             there is no spring-boot-starter-opentelemetry on purpose, the service has its own pipeline to Langfuse
+             (LAB-137, research D-8). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-r2dbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>r2dbc-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.r2dbc</groupId>
+            <artifactId>r2dbc-pool</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.r2dbc</groupId>
+            <artifactId>r2dbc-proxy</artifactId>
+        </dependency>
+
+        <!-- JDBC for Flyway and for shoplab.persistence.mode=jdbc (the way back, until LAB-142). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-jdbc</artifactId>
@@ -180,6 +214,16 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-r2dbc</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -259,6 +303,12 @@
                 <configuration>
                     <!-- BlockHound (installed by the JUnit session listener) redefines JDK classes on JDK 13+ -->
                     <argLine>@{argLine} -XX:+AllowRedefinitionToAddDeleteMethods</argLine>
+                    <!-- No test may reach a database of this machine: a context that is not wired to the throwaway
+                         container fails to connect instead of falling back to localhost:5432. -->
+                    <environmentVariables>
+                        <POSTGRES_URL>jdbc:postgresql://localhost:1/none</POSTGRES_URL>
+                        <R2DBC_URL>r2dbc:postgresql://localhost:1/none</R2DBC_URL>
+                    </environmentVariables>
                 </configuration>
             </plugin>
 
